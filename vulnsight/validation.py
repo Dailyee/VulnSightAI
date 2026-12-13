@@ -40,13 +40,15 @@ def load_csv(file: BinaryIO) -> pd.DataFrame:
         reader = csv.reader(StringIO(raw.decode("utf-8-sig"), newline=""), strict=True)
         header = [name.strip().lower() for name in next(reader, [])]
         if not header:
-            raise ValueError("The file is empty. Download the sample for the required columns.")
+            raise ValueError(
+                "The file is empty. Download the CSV template for the required columns."
+            )
         if "" in header:
             raise ValueError("Empty column name. Check the header for trailing commas.")
         if len(header) != len(set(header)):
             raise ValueError("Duplicate column names. Include each column once.")
         if set(header) - set(COLUMNS) - DERIVED:
-            raise ValueError("Unexpected columns. Use the sample CSV schema.")
+            raise ValueError("Unexpected columns. Use the CSV template.")
         rows = []
         for row in reader:
             if not row:

@@ -70,3 +70,11 @@ Started from feature/course-aligned-architecture at 46644c2 after reading AGENTS
 Chromium rendered all six tabs. The [desktop](screenshots/desktop.png) and [mobile](screenshots/mobile.png) overview captures came from 1440 and 390 pixel viewports with matching document widths. The [Inspect capture](screenshots/inspection.png) uses the fictional demo. Hovering on DEMO-0012 showed CVSS 9.9, EPSS 62.57%, seven findings and five open. A sample download and re-upload succeeded. Searching F-00001 exported one data row.
 
 The demo snapshot showed 1,392 open findings out of 2,000. The five open age buckets totaled 1,392 (106, 341, 465, 480, 0). The demo generator covers 0–89 days, so the oldest bucket was checked with test fixtures. Local verification did not include load testing of the new charts at the upload limit, a formal accessibility audit or hosted CI. No live advisory data or automated remediation was added.
+
+## 2026-12-13 · Start with an empty dashboard
+
+> please make the default dashboard empty or plane without any data, only construct data when csv is uploaded
+
+Removed synthetic generation from the Streamlit app and replaced the sample download with a header-only CSV template. The app stops before analytics on startup, file removal and invalid uploads. Existing tests now upload their own fixtures. Added a regression test that forbids demo generation and checks the empty states.
+
+Ruff lint and format checks passed. Local pytest passed 97 tests in 7.71 seconds. Chromium confirmed the template contained only the 14 headers, a one-row upload opened six tabs and removing the file cleared the tabs.

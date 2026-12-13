@@ -17,7 +17,7 @@ from vulnsight.analytics import (
     within_sla,
 )
 from vulnsight.charts import aging_chart, asset_chart, risk_scatter, severity_chart
-from vulnsight.data import load_csv, sample_data
+from vulnsight.data import COLUMNS, load_csv
 from vulnsight.exports import safe_csv, spreadsheet_safe
 from vulnsight.risk import SEVERITIES, SLA, enrich
 
@@ -105,7 +105,6 @@ st.set_page_config(page_title="VulnSight AI", page_icon="🛡️", layout="wide"
 st.html(Path(__file__).parent / "vulnsight" / "dashboard.css")
 st.title("VulnSight AI")
 st.sidebar.header("Snapshot")
-demo = sample_data()
 upload = st.sidebar.file_uploader(
     "Upload finding snapshot CSV",
     type=["csv"],
@@ -113,27 +112,25 @@ upload = st.sidebar.file_uploader(
     help="UTF-8 · 100,000 rows maximum · 256 characters per field",
 )
 st.sidebar.download_button(
-    "Download sample CSV", safe_csv(demo), "sample.csv", "text/csv", width="stretch"
+    "Download CSV template", ",".join(COLUMNS) + "\n", "template.csv", "text/csv", width="stretch"
 )
+if upload is None:
+    st.caption("Upload a CSV in the sidebar to view vulnerability analytics.")
+    st.stop()
+
 try:
-    if upload is not None:
-        upload.seek(0)
-        source = load_csv(upload)
-    else:
-        source = demo
+    upload.seek(0)
+    source = load_csv(upload)
 except ValueError as exc:
     st.error(f"Invalid CSV — {exc}")
-    st.info(
-        "Correct the file and upload it again, or remove it to return to the synthetic demo. "
-        "The sample CSV in the sidebar shows the required schema."
-    )
+    st.info("Check the CSV template in the sidebar, correct the file and upload it again.")
     st.stop()
 
 removed = source.attrs["duplicates_removed"]
 st.sidebar.caption(f"{len(source) + removed:,} rows read · {removed:,} duplicates removed")
 df = filter_snapshot(enrich(source))
-label = "Uploaded snapshot" if upload is not None else "Synthetic demo · fictional CVEs"
-if upload is not None and source["cve_id"].str.startswith("DEMO-").any():
+label = "Uploaded snapshot"
+if source["cve_id"].str.startswith("DEMO-").any():
     label += " · includes synthetic IDs"
 with st.container(horizontal=True, vertical_alignment="center"):
     st.badge(label, color="orange" if "synthetic" in label.lower() else "blue")

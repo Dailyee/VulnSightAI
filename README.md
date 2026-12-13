@@ -27,7 +27,7 @@ python -m pytest -q
 
 ## Explore the dashboard
 
-The synthetic demo has 2,000 findings across 300 fictional vulnerability IDs. Download the sample CSV to see the schema. Uploading a snapshot replaces the demo. Uploads containing DEMO- identifiers retain a synthetic data warning. Removing the upload restores the demo.
+The dashboard starts empty. Upload a CSV using the sidebar to display analytics. Download the blank CSV template for the required headers and add at least one finding before uploading. Removing the file clears the dashboard. Invalid uploads show validation errors without displaying the previous snapshot. Uploads containing DEMO- identifiers retain a synthetic data warning. The screenshots show examples with synthetic data loaded.
 
 All six tabs use the same environment, architecture, severity, status, image and inclusive first-detection date filters. **Reset all filters** restores the full current snapshot, clears Explorer search and resets inspection and chart selections. Source totals in the sidebar describe the entire import.
 
@@ -46,7 +46,7 @@ Aging counts open findings in 0–7, 8–30, 31–60, 61–90 and 91+ elapsed ca
 
 ## CSV contract
 
-Use the sample header. Files must be UTF-8 with at most 20 MiB, 100,000 data rows and 256 characters per field. Validation messages identify up to three failing data records for common field errors. Record 1 is the first data row, excluding the header and blank lines. Headers are trimmed and case-insensitive. Duplicate and unknown columns are rejected. Derived columns from dashboard CSV exports are accepted and recalculated.
+Use the CSV template header. Files must be UTF-8 with at most 20 MiB, 100,000 data rows and 256 characters per field. Validation messages identify up to three failing data records for common field errors. Record 1 is the first data row, excluding the header and blank lines. Headers are trimmed and case-insensitive. Duplicate and unknown columns are rejected. Derived columns from dashboard CSV exports are accepted and recalculated.
 
 | Fields | Required format |
 |---|---|

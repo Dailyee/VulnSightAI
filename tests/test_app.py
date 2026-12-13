@@ -2,6 +2,9 @@ from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
 
+from vulnsight.data import sample_data
+from vulnsight.exports import safe_csv
+
 
 def test_application_shell():
     app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py")).run()
@@ -11,6 +14,7 @@ def test_application_shell():
 
 def test_filters_and_search():
     app = AppTest.from_file("../app.py", default_timeout=10).run()
+    app.file_uploader[0].upload("test.csv", safe_csv(sample_data()), "text/csv").run()
     app.multiselect(key="environment").select("Production").run()
     assert app.dataframe[0].value.environment.eq("Production").all()
     app.multiselect(key="status").select("Resolved").run()
@@ -64,3 +68,26 @@ def test_empty_filter_intersection(snapshot):
     app.multiselect(key="severity").select("Low").run()
     assert not app.exception and not app.metric
     assert "No findings" in app.warning[0].value
+
+
+def test_upload_required_and_removal_clears_results(snapshot, monkeypatch):
+    def forbid_demo():
+        raise AssertionError("The dashboard must never generate demo findings")
+
+    monkeypatch.setattr("vulnsight.data.sample_data", forbid_demo)
+    app = AppTest.from_file("../app.py", default_timeout=10).run()
+
+    def assert_empty():
+        assert not app.exception
+        assert not app.metric and not app.dataframe and not app.tabs
+        assert not app.multiselect and not app.get("plotly_chart")
+        assert len(app.get("download_button")) == 1
+
+    assert_empty()
+    app.file_uploader[0].upload("valid.csv", safe_csv(snapshot), "text/csv").run()
+    assert app.metric[0].value == "2"
+    app.file_uploader[0].clear().run()
+    assert_empty()
+    app.file_uploader[0].upload("invalid.csv", b"bad_header\n", "text/csv").run()
+    assert app.error
+    assert_empty()
