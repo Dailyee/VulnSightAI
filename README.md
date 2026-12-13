@@ -15,3 +15,15 @@ Project initialization; no working application or measured evaluation results ye
 - v1.0: AI security, governance and red-team validation.
 
 Use only synthetic or public data. Keep risk calculations deterministic, recommendations evidence-based, and external write actions subject to human approval. No autonomous remediation.
+
+## Run the v0.1 development dashboard
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements-dev.txt
+python -m pytest -v
+streamlit run app.py
+```
+
+The development branch implements five views with synthetic data, CSV upload and export. Download the sample CSV for the input schema. EPSS is a fraction from 0 to 1; booleans are true/false; dates are ISO dates. Each finding ID identifies one snapshot record. Risk and SLA thresholds are illustrative policies. Historical scan reconciliation and real intelligence integrations are not implemented. Runtime validation is pending.
