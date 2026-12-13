@@ -1,45 +1,52 @@
 # VulnSight AI
 
-Agentic security intelligence and vulnerability analytics platform, developed incrementally through an AI engineering course.
+## Week 1 · Vulnerability analytics dashboard v0.1
 
-## Current status
-The v0.1 development dashboard analyzes one CSV snapshot at a time. Start with the synthetic demo or upload a public or synthetic snapshot. See the [desktop](docs/screenshots/desktop.png) and [mobile](docs/screenshots/mobile.png) views.
+Explore one finding snapshot at a time in Streamlit. The dashboard runs locally with pandas and Plotly. It computes the executive summary, risk priorities and SLA status directly from the selected data. No API keys or external intelligence services are required. Use public or synthetic data only.
 
-## Roadmap
-- v0.1: Streamlit vulnerability analytics, CSV ingestion, deterministic risk policy.
-- v0.2: LLM copilot, structured outputs and tool calling.
-- v0.3: RAG over trusted security advisories.
-- v0.4: LangGraph investigations, MCP and A2A.
-- v0.5: Ollama and comparative LoRA/QLoRA experiments.
-- v0.6: Golden datasets, evaluation and observability.
-- v1.0: AI security, governance and red-team validation.
+[Desktop overview](docs/screenshots/desktop.png) · [Mobile overview](docs/screenshots/mobile.png) · [Inspection view](docs/screenshots/inspection.png) · [Roadmap](docs/ROADMAP.md)
 
-Use only synthetic or public data. Keep risk calculations deterministic, recommendations evidence-based, and external write actions subject to human approval. No autonomous remediation.
+## Install and run
 
-## Run the v0.1 development dashboard
+Use Python 3.11 or 3.12. Run these commands from the repository root in a Bash shell. For Windows PowerShell, activate with `.venv\Scripts\Activate.ps1`.
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements-dev.txt
+python -m pip install -r requirements-dev.txt
+python -m streamlit run app.py
+```
+
+Open the local URL printed by Streamlit (normally http://localhost:8501). For a runtime-only installation use `requirements.txt` instead. To check the development installation, stop the server with Ctrl+C and run the following commands.
+
+```bash
 ruff check .
 ruff format --check .
 python -m pytest -q
-streamlit run app.py
 ```
 
-Use Python 3.11 or 3.12. Direct dependencies are pinned. CI runs lint, formatting, tests, Bandit and a dependency audit on both versions.
+## Explore the dashboard
 
-## Try the dashboard
+The synthetic demo has 2,000 findings across 300 fictional vulnerability IDs. Download the sample CSV to see the schema. Uploading a snapshot replaces the demo. Uploads containing DEMO- identifiers retain a synthetic data warning. Removing the upload restores the demo.
 
-1. Download the sample CSV and upload it again. The default snapshot contains 2,000 findings across 300 fictional vulnerability IDs.
-2. Select Production and Open. All five tabs follow the sidebar selection. The date range includes both endpoints and filters by first detection, including on the Remediation tab.
-3. Review the highest-priority open findings and the rule that determined each priority. Use Explorer for full asset details and literal text search. Search affects only Explorer and its export.
-4. Reset all filters to restore the snapshot. Removing the upload restores demo data.
+All six tabs use the same environment, architecture, severity, status, image and inclusive first-detection date filters. **Reset all filters** restores the full current snapshot, clears Explorer search and resets inspection and chart selections. Source totals in the sidebar describe the entire import.
+
+| View | What to try |
+|---|---|
+| Overview | Compare finding counts with distinct IDs. Read the filtered executive summary, hover over CVSS vs EPSS points and review age, severity, status and daily detections. |
+| Explorer | Search literally by CVE, finding ID, image or package. Search narrows only this table and its export. |
+| Assets & packages | Compare the top 10 or 20 entries by number of findings, stacked by severity. |
+| Risk queue | Review the highest matching rule for each open finding and export the queue. |
+| Remediation | Compare open SLA compliance, overdue priorities, resolution dates and median resolution time. |
+| Inspect | Choose a vulnerability ID and then a finding ID to inspect asset context, scores, fix availability, priority, dates and remediation status. |
+
+Each scatter point groups one vulnerability ID and one CVSS/EPSS pair. Hover counts include selected resolved instances, with open counts shown separately. Different IDs at identical coordinates can overlap. Use Inspect to review individual records. An affected asset is a distinct image, architecture and environment combination within the selection. The hover image count counts distinct image names only.
+
+Aging counts open findings in 0–7, 8–30, 31–60, 61–90 and 91+ elapsed calendar days. An empty interval means zero selected open findings. Resolved durations appear separately on Remediation. The executive summary reports the open share, open P1 fix availability and overdue status within the selected snapshot.
 
 ## CSV contract
 
-Use the sample header. Files must be UTF-8 with at most 20 MiB, 100,000 data rows and 256 characters per field. Headers are trimmed and case-insensitive. Duplicate and unknown columns are rejected. Derived columns from dashboard CSV exports are accepted and recalculated.
+Use the sample header. Files must be UTF-8 with at most 20 MiB, 100,000 data rows and 256 characters per field. Validation messages identify up to three failing data records for common field errors. Record 1 is the first data row, excluding the header and blank lines. Headers are trimmed and case-insensitive. Duplicate and unknown columns are rejected. Derived columns from dashboard CSV exports are accepted and recalculated.
 
 | Fields | Required format |
 |---|---|

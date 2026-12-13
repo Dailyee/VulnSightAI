@@ -1,11 +1,22 @@
 """VulnSight v0.1 snapshot dashboard."""
 
+from pathlib import Path
+
 import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from vulnsight.analytics import daily_counts, risk_queue, search, summarize, within_sla
-from vulnsight.charts import asset_chart, severity_chart
+from vulnsight.analytics import (
+    asset_count,
+    daily_counts,
+    executive_summary,
+    inspect_vulnerability,
+    risk_queue,
+    search,
+    summarize,
+    within_sla,
+)
+from vulnsight.charts import aging_chart, asset_chart, risk_scatter, severity_chart
 from vulnsight.data import load_csv, sample_data
 from vulnsight.exports import safe_csv, spreadsheet_safe
 from vulnsight.risk import SEVERITIES, SLA, enrich
@@ -49,7 +60,7 @@ LABELS = {
 
 
 def reset_filters() -> None:
-    for key in [*FILTERS, "dates", "query"]:
+    for key in [*FILTERS, "dates", "query", "inspect_id", "inspect_finding", "asset_limit"]:
         st.session_state.pop(key, None)
 
 
@@ -91,6 +102,7 @@ def filter_snapshot(frame: pd.DataFrame) -> pd.DataFrame:
 
 
 st.set_page_config(page_title="VulnSight AI", page_icon="🛡️", layout="wide")
+st.html(Path(__file__).parent / "vulnsight" / "dashboard.css")
 st.title("VulnSight AI")
 st.sidebar.header("Snapshot")
 demo = sample_data()
@@ -111,29 +123,48 @@ try:
         source = demo
 except ValueError as exc:
     st.error(f"Invalid CSV — {exc}")
+    st.info(
+        "Correct the file and upload it again, or remove it to return to the synthetic demo. "
+        "The sample CSV in the sidebar shows the required schema."
+    )
     st.stop()
 
 removed = source.attrs["duplicates_removed"]
 st.sidebar.caption(f"{len(source) + removed:,} rows read · {removed:,} duplicates removed")
 df = filter_snapshot(enrich(source))
 label = "Uploaded snapshot" if upload is not None else "Synthetic demo · fictional CVEs"
-st.caption(
-    f"Vulnerability analytics  /  v0.1  ·  {label}  ·  {len(df):,} of {len(source):,} findings"
-)
+if upload is not None and source["cve_id"].str.startswith("DEMO-").any():
+    label += " · includes synthetic IDs"
+with st.container(horizontal=True, vertical_alignment="center"):
+    st.badge(label, color="orange" if "synthetic" in label.lower() else "blue")
+    st.caption(f"Vulnerability analytics  /  v0.1   ·   {len(df):,} of {len(source):,} findings")
 if df.empty:
     st.warning("No findings match. Reset all filters in the sidebar to see the full snapshot.")
     st.stop()
 
 queue = risk_queue(df)
 metrics = summarize(df)
-with st.container(horizontal=True, horizontal_alignment="distribute"):
+with st.container(key="kpis"):
     for (name, value), tip in zip(metrics.items(), HELP, strict=True):
-        st.metric(name, f"{value:,}", help=tip, width=146)
+        st.metric(name, f"{value:,}", help=tip)
 
-overview, explorer, assets, risk, remediation = st.tabs(
-    ["Overview", "Explorer", "Assets & packages", "Risk queue", "Remediation"]
+overview, explorer, assets, risk, remediation, inspection = st.tabs(
+    ["Overview", "Explorer", "Assets & packages", "Risk queue", "Remediation", "Inspect"]
 )
 with overview:
+    with st.container(key="brief", gap="xxsmall"):
+        st.markdown("**Executive summary**")
+        st.write(executive_summary(df))
+    left, right = st.columns(2)
+    left.plotly_chart(risk_scatter(df))
+    if queue.empty:
+        right.info("No open findings to age. Include Open in the status filter to see aging.")
+    else:
+        right.plotly_chart(aging_chart(df))
+    st.caption(
+        "Hover over a point for vulnerability details. Each point groups one ID and score pair. "
+        "Aging covers open findings only."
+    )
     left, right = st.columns(2)
     left.plotly_chart(severity_chart(df))
     states = df.groupby("status").size().reset_index(name="findings")
@@ -179,7 +210,7 @@ with explorer:
         table(result, "explorer")
         st.download_button("Export matching findings", safe_csv(result), "findings.csv", "text/csv")
 with assets:
-    limit = st.radio("Show top entries per chart", [10, 20], horizontal=True)
+    limit = st.radio("Show top entries per chart", [10, 20], horizontal=True, key="asset_limit")
     for col in ["architecture", "image", "package"]:
         st.plotly_chart(asset_chart(df, col, limit))
     st.caption("Explorer includes all matching assets and packages.")
@@ -232,3 +263,93 @@ with remediation:
                 labels={"resolved_date": "", "findings": "Resolved"},
             )
         )
+
+    if resolved.empty:
+        st.caption("No resolved findings in this selection. Time to resolution is unavailable.")
+
+with inspection:
+    st.subheader("Vulnerability inspection")
+    identifiers = sorted(df["cve_id"].unique())
+    if st.session_state.get("inspect_id") not in identifiers:
+        st.session_state.pop("inspect_id", None)
+    selected = st.selectbox(
+        "Vulnerability ID",
+        identifiers,
+        key="inspect_id",
+        help="Search the IDs within the current sidebar filters.",
+    )
+    details = inspect_vulnerability(df, selected)
+    active = risk_queue(details)
+    with st.container(horizontal=True):
+        for severity in SEVERITIES:
+            if details["severity"].eq(severity).any():
+                st.badge(
+                    severity,
+                    color={
+                        "Critical": "red",
+                        "High": "orange",
+                        "Medium": "yellow",
+                        "Low": "blue",
+                        "None": "gray",
+                    }[severity],
+                )
+        if active.empty:
+            st.badge("All selected findings resolved", color="green")
+        else:
+            st.badge(f"Highest open priority · {active.iloc[0]['priority']}", color="blue")
+    st.write(
+        f"**Affected assets · {asset_count(details):,}** · {len(active):,} open · "
+        f"{len(details) - len(active):,} resolved · {int(active['fix_available'].sum()):,} open with a fix"
+    )
+    st.caption(
+        "An asset is an image, architecture and environment combination. "
+        "Only instances matching the global filters are included."
+    )
+    if len(details[["cvss", "epss", "kev"]].drop_duplicates()) > 1:
+        st.warning(
+            "Intelligence differs across the selected instances. Verify the snapshot scores and KEV flags."
+        )
+    table(
+        details[
+            [
+                "finding_id",
+                "image",
+                "architecture",
+                "environment",
+                "package",
+                "severity",
+                "priority",
+                "fix_available",
+                "status",
+                "overdue",
+                "cvss",
+                "epss",
+                "kev",
+                "exposed",
+                "first_detected",
+                "resolved_date",
+                "age_days",
+                "sla_days",
+                "reason",
+            ]
+        ],
+        "instances",
+    )
+    if st.session_state.get("inspect_finding") not in set(details["finding_id"]):
+        st.session_state.pop("inspect_finding", None)
+    finding = st.selectbox("Finding ID", details["finding_id"].tolist(), key="inspect_finding")
+    row = details.loc[details["finding_id"].eq(finding)].iloc[0]
+    with st.container(border=True):
+        st.markdown(f"**{row['priority']} · {row['severity']}**  /  {row['reason']}")
+        st.write(
+            f"CVSS {row['cvss']:.1f} · EPSS {row['epss']:.2%} · "
+            f"KEV {'Yes' if row['kev'] else 'No'} · Fix available {'Yes' if row['fix_available'] else 'No'}"
+        )
+        st.text(f"{row['image']} / {row['architecture']} / {row['environment']} / {row['package']}")
+        if row["status"] == "Resolved":
+            st.write(f"Resolved on {row['resolved_date']:%Y-%m-%d} after {row['age_days']} days.")
+        else:
+            st.write(
+                f"Open for {row['age_days']} days · {row['sla_days']}-day SLA · "
+                f"{'Overdue' if row['overdue'] else 'Within SLA'}"
+            )

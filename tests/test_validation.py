@@ -85,3 +85,20 @@ def test_sample_catalogue():
     assert data.cve_id.nunique() == 300
     assert data.groupby("cve_id")[["kev", "epss", "cvss"]].nunique().eq(1).all().all()
     pd.testing.assert_frame_equal(data, load_csv(BytesIO(safe_csv(enrich(data)))))
+
+
+def test_bad_records_report_positions_without_raw_values(snapshot):
+    raw = snapshot.assign(epss=["0.25", "private-text"]).to_csv(index=False)
+    with pytest.raises(ValueError, match="epss.*records 2") as exc:
+        load_csv(BytesIO(raw.encode()))
+    assert "private-text" not in str(exc.value)
+
+
+def test_empty_header_name():
+    with pytest.raises(ValueError, match="Empty column"):
+        load_csv(BytesIO(b"cvss,\n"))
+
+
+def test_conflict_identifies_both_records(snapshot):
+    with pytest.raises(ValueError, match="duplicate.*records 1, 2"):
+        validate(snapshot.assign(finding_id="same"))

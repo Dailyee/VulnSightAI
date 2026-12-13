@@ -29,3 +29,44 @@ Local verification used synthetic data only.
 - The core loaded and enriched a 100,000-row CSV and rejected a 100,001-row CSV. Browser performance at that limit was not measured.
 - Headless Chromium rendered the [desktop overview](screenshots/desktop.png) and [mobile overview](screenshots/mobile.png) without page-level horizontal overflow. All five tabs opened on desktop. The downloaded sample was uploaded again and a search for F-00001 exported exactly one row.
 - These are local results. Hosted CI has not run for these changes. Browser checks were limited to Chromium and did not include a formal accessibility audit.
+
+## 2026-12-13 · Week 1 release review
+
+Request excerpts
+
+> Our objective is to complete the Week 1 release of the vulnerability analytics dashboard.
+
+> Add an interactive CVSS versus EPSS risk scatter plot with vulnerability details on hover.
+
+> Add a vulnerability aging chart with appropriate age buckets.
+
+> Add a deterministic executive security summary based on the filtered dataset.
+
+> Add a detailed vulnerability inspection view showing affected assets, severity, risk priority, fix availability and remediation status.
+
+> Ensure all charts, metrics and summaries respect global filters.
+
+> Run Ruff and Pytest after implementation. Report actual test results, changed files, known limitations and remaining issues.
+
+Started from feature/course-aligned-architecture at 46644c2 after reading AGENTS.md, README.md, docs/ARCHITECTURE.md and docs/ROADMAP.md. Retained snapshot-based scoring and the existing SLA thresholds. Added a responsive KPI layout, a synthetic data badge for demo uploads, an executive summary, a risk scatter plot and stacked open age buckets. Inspect now shows filtered asset instances, cross-instance score or KEV discrepancies and individual finding details. The existing reset action now also clears inspection and top-entry selections.
+
+### Observations and fixes
+
+- Repeated findings at the same score can obscure one another. The scatter groups by ID and score pair while retaining instance counts. Different IDs can still coincide at the same coordinates.
+- Open age and resolution duration answer different questions. Age buckets exclude resolved rows. A resolved-only filter displays an explicit empty state for aging and the open queue.
+- Upload errors previously left users searching whole columns. Common field errors now identify up to three affected data records without displaying the rejected values. Blank header names are rejected.
+- The previous preview process held a stale analytics module and raised an import error. Restarting Streamlit restored the dashboard. An initial test checked the representation of a widget list instead of the badge text. The corrected assertion checks the rendered value.
+
+### Local verification
+
+| Check | Result |
+|---|---|
+| Ruff check | Passed |
+| Ruff format --check | 21 files already formatted |
+| Python 3.11.18 pytest | 96 passed in 12.46 seconds |
+| Python 3.12.14 pytest | 96 passed in 9.61 seconds |
+| Bandit on app.py and vulnsight | No reported findings |
+
+Chromium rendered all six tabs. The [desktop](screenshots/desktop.png) and [mobile](screenshots/mobile.png) overview captures came from 1440 and 390 pixel viewports with matching document widths. The [Inspect capture](screenshots/inspection.png) uses the fictional demo. Hovering on DEMO-0012 showed CVSS 9.9, EPSS 62.57%, seven findings and five open. A sample download and re-upload succeeded. Searching F-00001 exported one data row.
+
+The demo snapshot showed 1,392 open findings out of 2,000. The five open age buckets totaled 1,392 (106, 341, 465, 480, 0). The demo generator covers 0–89 days, so the oldest bucket was checked with test fixtures. Local verification did not include load testing of the new charts at the upload limit, a formal accessibility audit or hosted CI. No live advisory data or automated remediation was added.
