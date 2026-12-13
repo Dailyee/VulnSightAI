@@ -1,0 +1,27 @@
+/* Keep layout rules scoped to the dashboard's own containers. */
+[data-testid="stMainBlockContainer"] {padding-top: 4.25rem; max-width: 1620px;}
+[data-testid="stSidebarUserContent"] {padding-top: 2.5rem;}
+h1, h2, h3 {letter-spacing: -.025em; line-height: 1.18;}
+[data-testid="stMain"] h1 {font-size: 2rem; padding: 0;}
+[data-testid="stSidebar"] h2, [data-testid="stSidebar"] h3 {font-size: 1.12rem;}
+[data-testid="stMetricValue"] {font-variant-numeric: tabular-nums; font-weight: 600; font-size: 1.75rem;}
+.st-key-kpis {display:grid !important; grid-template-columns: repeat(6,minmax(0,1fr)); gap:.65rem !important;}
+.st-key-kpis [data-testid="stMetric"] {
+  padding:.8rem .85rem; background:var(--st-secondary-background-color);
+  border:1px solid #839aba38; border-radius:.7rem; border-top:3px solid #6298e7;
+}
+.st-key-kpis > :nth-child(3) [data-testid="stMetric"] {border-top-color:#EF4444;}
+.st-key-kpis > :nth-child(4) [data-testid="stMetric"] {border-top-color:#F97316;}
+.st-key-kpis > :nth-child(5) [data-testid="stMetric"] {border-top-color:#2DD4BF;}
+.st-key-kpis > :nth-child(6) [data-testid="stMetric"] {border-top-color:#EAB308;}
+.st-key-brief {background:#2dd4bf0a; border-left:3px solid #2dd4bf; border-radius:.45rem; padding:.85rem 1.1rem;}
+.st-key-brief p {font-size:.94rem; line-height:1.55;}
+[data-testid="stPlotlyChart"] {border:1px solid #839aba38; border-radius:.8rem; overflow:hidden; padding:0 .5rem;}
+[data-baseweb="tab-list"] {gap:1.3rem;}
+[data-baseweb="tab"] p {font-weight:550;}
+@media (max-width: 1340px) {.st-key-kpis {grid-template-columns:repeat(3,minmax(0,1fr));}}
+@media (max-width: 600px) {
+  .st-key-kpis {grid-template-columns:repeat(2,minmax(0,1fr));}
+  .st-key-kpis [data-testid="stMetric"] {padding:.5rem;}
+  [data-testid="stMain"] h1 {font-size:1.7rem;}
+}

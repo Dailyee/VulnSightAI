@@ -5,3 +5,86 @@
 The user selected Path C, VulnSight AI, and requested a single project spanning analytics, Gen AI, RAG, agents, fine-tuning, evaluation and security. GitHub inspection confirmed an empty private repository. README initialization and a separate architecture branch were chosen to enable review.
 
 Record future actual prompts, implementation changes, bugs, screenshots and test outputs here. No application tests have been run at initialization.
+
+## v0.1 dashboard implementation
+
+User request: Can we start the next objective. Implemented synthetic snapshot generation, CSV validation, deterministic risk policy, five Streamlit views, export, tests and CI on the existing feature branch. Chose snapshot-based analysis rather than inferring closure from missing scans. No real vulnerability intelligence or LLM calls. Runtime and CI results have not yet been verified.
+
+## 2026-12-13 · v0.1 dashboard review and implementation
+
+Review request
+
+> Act as a senior Python developer, DevSecOps engineer and UI/UX designer. Review the existing VulnSight AI repository. Read AGENTS.md, README.md and docs/ROADMAP.md before making changes. Run linting and automated tests. Inspect the Streamlit application for functional bugs, incorrect vulnerability calculations, data validation issues, security weaknesses and UI improvements. Present your findings and proposed changes before modifying any files. Focus exclusively on the v0.1 vulnerability analytics dashboard. Do not introduce RAG, LLMs or agentic frameworks yet. Do not commit or push changes without my approval.
+
+Implementation request
+
+> Approved. Implement the proposed v0.1 fixes, UI improvements and expanded tests on feature/course-aligned-architecture. Run linting and tests, then present the results for my review. Do not commit or push without my approval.
+
+The original feature revision 3a23cb1 passed six tests. Additional checks reproduced a header-only crash, duplicate header ambiguity, identifier coercion, case-sensitive priorities and CVE counts, unsupported score precision, and inconsistent demo intelligence. The dashboard now validates literal CSV records before scoring, uses one synthetic catalogue per snapshot, explains the winning priority rule and protects spreadsheet text in both tables and downloads. Shared filters, reset controls, top asset charts, search feedback and open SLA compliance were added.
+
+Local verification used synthetic data only.
+
+- Ruff lint and formatting passed. Bandit reported no findings. pip-audit reported no known vulnerabilities in the installed application and development packages for either Python version.
+- Python 3.12.14 and 3.11.18 each passed 84 tests. During development a duplicate-index regression and an incorrect AppTest path were caught and corrected.
+- The core loaded and enriched a 100,000-row CSV and rejected a 100,001-row CSV. Browser performance at that limit was not measured.
+- Headless Chromium rendered the [desktop overview](screenshots/desktop.png) and [mobile overview](screenshots/mobile.png) without page-level horizontal overflow. All five tabs opened on desktop. The downloaded sample was uploaded again and a search for F-00001 exported exactly one row.
+- These are local results. Hosted CI has not run for these changes. Browser checks were limited to Chromium and did not include a formal accessibility audit.
+
+## 2026-12-13 · Week 1 release review
+
+Request excerpts
+
+> Our objective is to complete the Week 1 release of the vulnerability analytics dashboard.
+
+> Add an interactive CVSS versus EPSS risk scatter plot with vulnerability details on hover.
+
+> Add a vulnerability aging chart with appropriate age buckets.
+
+> Add a deterministic executive security summary based on the filtered dataset.
+
+> Add a detailed vulnerability inspection view showing affected assets, severity, risk priority, fix availability and remediation status.
+
+> Ensure all charts, metrics and summaries respect global filters.
+
+> Run Ruff and Pytest after implementation. Report actual test results, changed files, known limitations and remaining issues.
+
+Started from feature/course-aligned-architecture at 46644c2 after reading AGENTS.md, README.md, docs/ARCHITECTURE.md and docs/ROADMAP.md. Retained snapshot-based scoring and the existing SLA thresholds. Added a responsive KPI layout, a synthetic data badge for demo uploads, an executive summary, a risk scatter plot and stacked open age buckets. Inspect now shows filtered asset instances, cross-instance score or KEV discrepancies and individual finding details. The existing reset action now also clears inspection and top-entry selections.
+
+### Observations and fixes
+
+- Repeated findings at the same score can obscure one another. The scatter groups by ID and score pair while retaining instance counts. Different IDs can still coincide at the same coordinates.
+- Open age and resolution duration answer different questions. Age buckets exclude resolved rows. A resolved-only filter displays an explicit empty state for aging and the open queue.
+- Upload errors previously left users searching whole columns. Common field errors now identify up to three affected data records without displaying the rejected values. Blank header names are rejected.
+- The previous preview process held a stale analytics module and raised an import error. Restarting Streamlit restored the dashboard. An initial test checked the representation of a widget list instead of the badge text. The corrected assertion checks the rendered value.
+
+### Local verification
+
+| Check | Result |
+|---|---|
+| Ruff check | Passed |
+| Ruff format --check | 21 files already formatted |
+| Python 3.11.18 pytest | 96 passed in 12.46 seconds |
+| Python 3.12.14 pytest | 96 passed in 9.61 seconds |
+| Bandit on app.py and vulnsight | No reported findings |
+
+Chromium rendered all six tabs. The [desktop](screenshots/desktop.png) and [mobile](screenshots/mobile.png) overview captures came from 1440 and 390 pixel viewports with matching document widths. The [Inspect capture](screenshots/inspection.png) uses the fictional demo. Hovering on DEMO-0012 showed CVSS 9.9, EPSS 62.57%, seven findings and five open. A sample download and re-upload succeeded. Searching F-00001 exported one data row.
+
+The demo snapshot showed 1,392 open findings out of 2,000. The five open age buckets totaled 1,392 (106, 341, 465, 480, 0). The demo generator covers 0–89 days, so the oldest bucket was checked with test fixtures. Local verification did not include load testing of the new charts at the upload limit, a formal accessibility audit or hosted CI. No live advisory data or automated remediation was added.
+
+## 2026-12-13 · Start with an empty dashboard
+
+> please make the default dashboard empty or plane without any data, only construct data when csv is uploaded
+
+Removed synthetic generation from the Streamlit app and replaced the sample download with a header-only CSV template. The app stops before analytics on startup, file removal and invalid uploads. Existing tests now upload their own fixtures. Added a regression test that forbids demo generation and checks the empty states.
+
+Ruff lint and format checks passed. Local pytest passed 97 tests in 7.71 seconds. Chromium confirmed the template contained only the 14 headers, a one-row upload opened six tabs and removing the file cleared the tabs.
+
+## 2026-12-13 · Reset all filters
+
+> reset filter not cleaning all filter used
+
+Reproduced in Chromium with a three-row synthetic upload. Reset restored the totals while all five selected sidebar values and Explorer search text stayed visible. A hidden Plotly series also remained hidden. Deleting session keys alone failed to send reset values to mounted browser controls.
+
+Reset now writes explicit widget values, restores the current file's full date range and initial inspection selections, and refreshes charts and tables while preserving the upload. Added regression tests for the browser update signals and chart refresh. Chromium confirmed the controls cleared, the next filter worked independently, the full date range returned and hidden series reappeared.
+
+Ruff lint and format checks passed. Local pytest passed 99 tests on Python 3.12 (9.00 seconds) and 3.11 (9.02 seconds).
