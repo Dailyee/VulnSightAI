@@ -78,3 +78,13 @@ The demo snapshot showed 1,392 open findings out of 2,000. The five open age buc
 Removed synthetic generation from the Streamlit app and replaced the sample download with a header-only CSV template. The app stops before analytics on startup, file removal and invalid uploads. Existing tests now upload their own fixtures. Added a regression test that forbids demo generation and checks the empty states.
 
 Ruff lint and format checks passed. Local pytest passed 97 tests in 7.71 seconds. Chromium confirmed the template contained only the 14 headers, a one-row upload opened six tabs and removing the file cleared the tabs.
+
+## 2026-12-13 · Reset all filters
+
+> reset filter not cleaning all filter used
+
+Reproduced in Chromium with a three-row synthetic upload. Reset restored the totals while all five selected sidebar values and Explorer search text stayed visible. A hidden Plotly series also remained hidden. Deleting session keys alone failed to send reset values to mounted browser controls.
+
+Reset now writes explicit widget values, restores the current file's full date range and initial inspection selections, and refreshes charts and tables while preserving the upload. Added regression tests for the browser update signals and chart refresh. Chromium confirmed the controls cleared, the next filter worked independently, the full date range returned and hidden series reappeared.
+
+Ruff lint and format checks passed. Local pytest passed 99 tests on Python 3.12 (9.00 seconds) and 3.11 (9.02 seconds).

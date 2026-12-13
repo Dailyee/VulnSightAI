@@ -91,3 +91,52 @@ def test_upload_required_and_removal_clears_results(snapshot, monkeypatch):
     app.file_uploader[0].upload("invalid.csv", b"bad_header\n", "text/csv").run()
     assert app.error
     assert_empty()
+
+
+def test_reset_sends_defaults_to_browser_and_keeps_upload(snapshot):
+    from datetime import date
+
+    data = snapshot.assign(
+        cve_id=["DEMO-0001", "DEMO-0002"],
+        architecture=["arm", "x86_64"],
+        image=["one", "two"],
+        cvss=[3.0, 9.0],
+    )
+    app = AppTest.from_file("../app.py", default_timeout=10).run()
+    app.file_uploader[0].upload("two.csv", safe_csv(data), "text/csv").run()
+    for control, choice in zip(
+        app.multiselect, ["Staging", "x86_64", "Critical", "Open", "two"], strict=True
+    ):
+        control.select(choice)
+    day = date(2025, 1, 3)
+    app.date_input[0].set_value((day, day))
+    app.radio[0].set_value(20)
+    app.text_input[0].set_value("NA").run()
+    assert app.metric[0].value == "1"
+    assert app.selectbox(key="inspect_id").value == "DEMO-0002"
+    next(b for b in app.button if b.label == "Reset all filters").click().run()
+    assert not app.exception and not app.warning
+    assert all(control.value == [] for control in app.multiselect)
+    assert app.date_input[0].value == (date(2025, 1, 1), day)
+    assert app.text_input[0].value == ""
+    assert app.radio[0].value == 10
+    assert app.selectbox(key="inspect_id").value == "DEMO-0001"
+    assert app.selectbox(key="inspect_finding").value == "001"
+    assert app.metric[0].value == "2"
+    assert len(app.dataframe[0].value) == 2
+    # A server-only reset leaves old values visible in a mounted browser widget.
+    for widget in [*app.multiselect, *app.date_input, *app.text_input, *app.radio, *app.selectbox]:
+        assert widget.proto.set_value, widget.label
+    app.multiselect(key="environment").select("Production").run()
+    assert app.dataframe[0].value.finding_id.tolist() == ["001"]
+
+
+def test_reset_refreshes_chart_widgets_even_when_data_is_unchanged(snapshot):
+    app = AppTest.from_file("../app.py", default_timeout=10).run()
+    app.file_uploader[0].upload("data.csv", safe_csv(snapshot), "text/csv").run()
+    before = [chart.proto.id for chart in app.get("plotly_chart")]
+    next(b for b in app.button if b.label == "Reset all filters").click().run()
+    after = [chart.proto.id for chart in app.get("plotly_chart")]
+    assert not app.exception
+    assert len(before) == len(after) > 0
+    assert set(before).isdisjoint(after)

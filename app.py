@@ -59,8 +59,20 @@ LABELS = {
 }
 
 
+def view_key(name: str) -> str:
+    """Remount charts and tables on reset to clear browser-only selections."""
+    return f"{name}_{st.session_state.get('view_revision', 0)}"
+
+
 def reset_filters() -> None:
-    for key in [*FILTERS, "dates", "query", "inspect_id", "inspect_finding", "asset_limit"]:
+    st.session_state["view_revision"] = st.session_state.get("view_revision", 0) + 1
+    # Explicit assignments tell Streamlit to clear the mounted browser controls.
+    for key in FILTERS:
+        st.session_state[key] = []
+    st.session_state["query"] = ""
+    st.session_state["asset_limit"] = 10
+    # Recompute these defaults from the current upload before rendering each widget.
+    for key in ["dates", "inspect_id", "inspect_finding"]:
         st.session_state.pop(key, None)
 
 
@@ -75,7 +87,7 @@ def table(frame: pd.DataFrame, key: str) -> None:
     for col in ("first_detected", "resolved_date"):
         if col in display:
             config[col] = st.column_config.DateColumn(config[col], format="YYYY-MM-DD")
-    st.dataframe(display, column_config=config, hide_index=True, key=key)
+    st.dataframe(display, column_config=config, hide_index=True, key=view_key(key))
 
 
 def filter_snapshot(frame: pd.DataFrame) -> pd.DataFrame:
@@ -90,8 +102,10 @@ def filter_snapshot(frame: pd.DataFrame) -> pd.DataFrame:
         if chosen:
             filtered = filtered[filtered[col].isin(chosen)]
     start, end = frame["first_detected"].min().date(), frame["first_detected"].max().date()
+    if "dates" not in st.session_state:
+        st.session_state["dates"] = (start, end)
     dates = st.sidebar.date_input(
-        "First detected range", value=(start, end), min_value=start, max_value=end, key="dates"
+        "First detected range", min_value=start, max_value=end, key="dates"
     )
     if len(dates) != 2:
         st.info("Select both dates to apply the range, or reset all filters.")
@@ -153,17 +167,17 @@ with overview:
         st.markdown("**Executive summary**")
         st.write(executive_summary(df))
     left, right = st.columns(2)
-    left.plotly_chart(risk_scatter(df))
+    left.plotly_chart(risk_scatter(df), key=view_key("risk_scatter"))
     if queue.empty:
         right.info("No open findings to age. Include Open in the status filter to see aging.")
     else:
-        right.plotly_chart(aging_chart(df))
+        right.plotly_chart(aging_chart(df), key=view_key("aging_chart"))
     st.caption(
         "Hover over a point for vulnerability details. Each point groups one ID and score pair. "
         "Aging covers open findings only."
     )
     left, right = st.columns(2)
-    left.plotly_chart(severity_chart(df))
+    left.plotly_chart(severity_chart(df), key=view_key("severity_chart"))
     states = df.groupby("status").size().reset_index(name="findings")
     right.plotly_chart(
         px.bar(
@@ -176,7 +190,8 @@ with overview:
             title="Finding status",
             labels={"status": "", "findings": "Findings"},
             height=330,
-        ).update_layout(showlegend=False)
+        ).update_layout(showlegend=False),
+        key=view_key("finding_status"),
     )
     priorities = queue["priority"].value_counts()
     st.markdown(
@@ -193,7 +208,8 @@ with overview:
             labels={"first_detected": "", "findings": "Findings"},
             color_discrete_sequence=["#2DD4BF"],
             height=315,
-        )
+        ),
+        key=view_key("detections"),
     )
 with explorer:
     field, clear = st.columns([5, 1], vertical_alignment="bottom")
@@ -209,7 +225,7 @@ with explorer:
 with assets:
     limit = st.radio("Show top entries per chart", [10, 20], horizontal=True, key="asset_limit")
     for col in ["architecture", "image", "package"]:
-        st.plotly_chart(asset_chart(df, col, limit))
+        st.plotly_chart(asset_chart(df, col, limit), key=view_key(f"assets_{col}"))
     st.caption("Explorer includes all matching assets and packages.")
 with risk:
     st.caption(
@@ -258,7 +274,8 @@ with remediation:
                 y="findings",
                 title="Reported resolutions per day",
                 labels={"resolved_date": "", "findings": "Resolved"},
-            )
+            ),
+            key=view_key("resolutions"),
         )
 
     if resolved.empty:
@@ -268,7 +285,7 @@ with inspection:
     st.subheader("Vulnerability inspection")
     identifiers = sorted(df["cve_id"].unique())
     if st.session_state.get("inspect_id") not in identifiers:
-        st.session_state.pop("inspect_id", None)
+        st.session_state["inspect_id"] = identifiers[0]
     selected = st.selectbox(
         "Vulnerability ID",
         identifiers,
@@ -333,7 +350,7 @@ with inspection:
         "instances",
     )
     if st.session_state.get("inspect_finding") not in set(details["finding_id"]):
-        st.session_state.pop("inspect_finding", None)
+        st.session_state["inspect_finding"] = details["finding_id"].iloc[0]
     finding = st.selectbox("Finding ID", details["finding_id"].tolist(), key="inspect_finding")
     row = details.loc[details["finding_id"].eq(finding)].iloc[0]
     with st.container(border=True):
