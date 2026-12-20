@@ -72,3 +72,11 @@ The first matching rule determines the priority. The queue includes only open fi
 | P4 | Remaining findings | 90 |
 
 Open age runs from first detection through today. A finding becomes overdue when age exceeds its SLA. Open SLA compliance divides open findings within SLA by all filtered open findings. Median resolution time uses resolved findings only. Daily charts fill gaps between observed dates with zero reported events. These are snapshot metrics. Missing records do not establish remediation or scan coverage. Historical reconciliation and live intelligence integrations remain outside v0.1.
+
+## RAG milestone · Security Knowledge (optional)
+
+The dashboard still runs without external credentials. To enable the separate Security
+Knowledge page, install `requirements-rag.txt` and follow the
+[RAG setup and architecture guide](docs/rag/ARCHITECTURE.md). It uses public NVD
+descriptions, LangChain chunking, Pinecone integrated embeddings and IBM Bob Shell
+generation. It does not use LangGraph or perform remediation actions.
