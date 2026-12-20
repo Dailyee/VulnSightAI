@@ -88,3 +88,21 @@ Reproduced in Chromium with a three-row synthetic upload. Reset restored the tot
 Reset now writes explicit widget values, restores the current file's full date range and initial inspection selections, and refreshes charts and tables while preserving the upload. Added regression tests for the browser update signals and chart refresh. Chromium confirmed the controls cleared, the next filter worked independently, the full date range returned and hidden series reappeared.
 
 Ruff lint and format checks passed. Local pytest passed 99 tests on Python 3.12 (9.00 seconds) and 3.11 (9.02 seconds).
+
+## 2026-12-21 · RAG foundation
+
+> Inspect the latest Dailyee/VulnSightAI GitHub repository and implement the RAG
+> foundation on a dedicated feature/rag-security-knowledge-engine branch.
+
+Inspected the latest main after Week 1 PR #2 was merged. Preserved the dashboard,
+CSV schema and existing tests. Chose the Pinecone v10 document index API with
+integrated embeddings after checking the installed SDK and official docs. Reused
+the supplied Bob summary invocation pattern, replacing trusted repo execution
+with a fresh workspace and HOME, fixed arguments, explicit opt-in and strict
+JSON/citation validation. No LangGraph or agents.
+
+Initial linting identified a broad exception handler and nested test contexts;
+replaced the catch with specific errors and simplified the tests. First complete
+local pytest run passed 112 tests on Python 3.12 (13 RAG tests, 99 preexisting).
+Ruff lint and format subsequently passed. Live NVD/Pinecone/Bob and hosted CI
+are not verified yet. The initial corpus supports NVD descriptions only.
