@@ -1,0 +1,130 @@
+# VulnSight Security Knowledge — RAG foundation
+
+## Architecture
+
+```mermaid
+flowchart LR
+    N[NVD record by CVE] --> C[LangChain character chunks]
+    C --> P[Pinecone document index with integrated embeddings]
+    Q[Public user question] --> R[CVE extraction and vector retrieval]
+    P --> R
+    R --> B[Bounded evidence context]
+    B --> L[IBM Bob Shell CLI]
+    L --> V[JSON and citation ID validation]
+    V --> U[Streamlit answer and original sources]
+```
+
+Week 1 remains unchanged. The optional Streamlit page works without a CSV upload and
+does not send the dashboard snapshot to either provider. This is a single retrieval
+and generation pipeline, not an agent workflow.
+
+## Local setup
+
+Use Python 3.11 or 3.12. Install the optional dependencies in the existing venv:
+
+```bash
+python -m pip install -r requirements-rag.txt -r requirements-dev.txt
+cp .env.example .env
+```
+
+Edit the local file; never paste the real keys into GitHub or a prompt. The app reads
+environment variables, not .env automatically. In Bash/Zsh, source only your own
+trusted configuration file (quote values containing shell special characters):
+
+```bash
+chmod 600 .env
+set -a
+source .env
+set +a
+```
+
+Set PINECONE_API_KEY. Choose a new, dedicated document index name and namespace.
+The default index uses the v10 document API and an integrated embedding field,
+not the legacy Records API. The configured embedding model and region must be
+available on your plan. Choose another supported embedding model before creating
+the index if necessary.
+
+Create the index explicitly (this may incur service costs):
+
+```bash
+python -m vulnsight.rag.ingest --create-index
+```
+
+If the index already exists, reuse it only if it has the expected integrated
+`chunk_text` field. To ingest selected public records (no credentials for NVD):
+
+```bash
+python -m vulnsight.rag.ingest --cve CVE-2021-44228 CVE-2024-3094
+```
+
+NVD requests use the exact CVE identifier and a fixed official URL, with timeouts.
+The command accepts at most 20 IDs per execution. If an API is unavailable or rate
+limited, retry manually later. Search visibility may lag writes. Use a new
+namespace when refreshing a corpus; the prototype overwrites matching chunk IDs but
+does not remove stale trailing chunks if the source shrinks. No automatic sync,
+vendor advisory ingestion, or deletion is implemented.
+
+## IBM Bob
+
+Based on the supplied SecureFix AI headless summarization and JSON parser pattern.
+Confirm your organization permits this use of Bob. Install the approved Bob CLI
+and verify `bob --version` and `bob run --help` on the execution host.
+
+Set BOB_API_KEY, optionally BOB_TEAM_ID, and BOB_ACCEPT_LICENSE=true only after
+authorized acceptance. BOB_ENABLED is false by default. Enable it only on an
+approved isolated execution host (e.g. a dedicated disposable VM or non-root
+container with restricted mounts, resource limits and approved network egress).
+
+The adapter uses a fresh workspace and HOME, an explicit argv with no shell,
+MCP disabled, no inherited Pinecone/GitHub keys, no stdin, timeout, and strict
+terminal JSON parsing. It deliberately does **not** use --trust or pass the
+repository as workspace. It does not enforce an operating-system sandbox or
+prevent the CLI from using its own built-in tools. Prompt rules are not a security
+boundary. Do not run it on a host with accessible sensitive files. No live Bob
+execution has been verified; if the CLI requires interactive trust or a different
+result envelope, it fails closed. Confirm the actual CLI behavior before enabling
+this on a shared or production host. The subprocess timeout is not a substitute
+for container-level process/resource limits.
+
+```bash
+python -m streamlit run app.py
+```
+
+Open **Security Knowledge** in the sidebar. Try a question about an indexed
+CVE and confirm the public-data checkbox. Compare the source excerpt against
+the answer. Try a non-indexed CVE for an evidence-insufficient result.
+
+## Context engineering and limitations
+
+- LangChain recursive character splitter: 1,200 characters, 150 overlap (not tokens).
+- Pinecone embeds text and queries server-side; exact CVE metadata filter when an
+  identifier is supplied. Top K is bounded to 1–10; context JSON is capped at 12,000
+  encoded characters. No embedding, retrieval or inference happens on startup.
+- Evidence IDs are assigned by the pipeline, not Bob. URLs must match the exact
+  canonical NVD record. JSON and inline citation IDs must agree; no valid citations
+  means abstention. This validates references, not factual entailment or completeness.
+- NVD descriptions alone do not establish applicable distro fixes, EPSS, KEV or
+  local exposure. Vendor-specific remediation remains unverified.
+- Only public inputs are permitted. User confirmation is not a data-loss prevention
+  system. No internal data, real asset identifiers or company credentials in queries.
+- Basic semantic retrieval only. Hybrid search, reranking, relevance calibration,
+  PDF/vendor ingestion and measured retrieval quality are future iterations.
+
+## Validation
+
+```bash
+python -m ruff check .
+python -m ruff format --check .
+python -m pytest -q
+```
+
+RAG tests use mocked NVD, Pinecone and Bob calls, including a real SDK Document
+object for response shape. No external credentials or paid requests are used.
+The optional RAG tests are skipped if RAG dependencies are absent; the CI RAG
+job installs them explicitly.
+
+## SDK reference
+
+- https://docs.pinecone.io/guides/search/semantic-search
+- https://docs.pinecone.io/guides/data/manage-document-chunks
+- https://nvd.nist.gov/developers/vulnerabilities
