@@ -16,6 +16,7 @@ class Settings:
     bob_enabled: bool = False
     bob_timeout: int = 180
     bob_cli_mode: str = "classic"
+    bob_home_dir: str = field(default="", repr=False)
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -36,4 +37,5 @@ class Settings:
             bob_enabled=os.getenv("BOB_ENABLED", "").lower() == "true",
             bob_timeout=timeout,
             bob_cli_mode=mode,
+            bob_home_dir=os.getenv("BOB_HOME_DIR", "").strip(),
         )
