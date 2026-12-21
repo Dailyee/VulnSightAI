@@ -15,12 +15,16 @@ class Settings:
     bob_accept_license: bool = False
     bob_enabled: bool = False
     bob_timeout: int = 180
+    bob_cli_mode: str = "classic"
 
     @classmethod
     def from_env(cls) -> "Settings":
         timeout = int(os.getenv("BOB_TIMEOUT", "180"))
         if not 1 <= timeout <= 300:
             raise ValueError("BOB_TIMEOUT must be between 1 and 300 seconds.")
+        mode = os.getenv("BOB_CLI_MODE", "classic").strip().lower()
+        if mode not in {"classic", "run"}:
+            raise ValueError("BOB_CLI_MODE must be classic or run.")
         return cls(
             pinecone_key=os.getenv("PINECONE_API_KEY", ""),
             index_name=os.getenv("PINECONE_INDEX_NAME", "vulnsight-security-knowledge"),
@@ -31,4 +35,5 @@ class Settings:
             bob_accept_license=os.getenv("BOB_ACCEPT_LICENSE", "").lower() == "true",
             bob_enabled=os.getenv("BOB_ENABLED", "").lower() == "true",
             bob_timeout=timeout,
+            bob_cli_mode=mode,
         )
