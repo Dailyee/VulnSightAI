@@ -6,7 +6,7 @@ import streamlit as st
 
 st.set_page_config(page_title="Security Knowledge | VulnSight AI", layout="wide")
 st.title("Security Knowledge")
-st.caption("Public NVD evidence · Pinecone integrated embeddings · IBM Bob Shell")
+st.caption("Public NVD and vendor evidence · Pinecone integrated embeddings · IBM Bob Shell")
 st.info("Use public questions only. Do not enter internal scan data, hostnames or credentials.")
 try:
     from pinecone.exceptions import PineconeException
@@ -48,7 +48,8 @@ if submitted:
             st.caption("Citation identifiers validated; factual entailment requires human review.")
         for i, source in enumerate(result.evidence, 1):
             with st.expander(f"SOURCE-{i} · {source.cve_id} · score {source.score:.3f}"):
-                st.link_button("Open NVD record", source.source_url)
+                st.caption(source.title)
+                st.link_button("Open original source", source.source_url)
                 st.caption(f"Source last modified: {source.modified}")
                 st.text(source.text)
     except BobError as exc:
