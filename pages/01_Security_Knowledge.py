@@ -49,7 +49,9 @@ if submitted:
                 st.link_button("Open NVD record", source.source_url)
                 st.caption(f"Source last modified: {source.modified}")
                 st.text(source.text)
-    except (ValueError, BobError, PineconeException, OSError):
+    except BobError as exc:
+        st.error(f"IBM Bob generation failed: {exc}")
+    except (ValueError, PineconeException, OSError):
         st.error(
             "RAG request failed. Check configuration, index readiness and service availability."
         )
