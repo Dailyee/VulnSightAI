@@ -178,3 +178,13 @@ Local regression passed 159 tests including nine new dashboard checks, with one
 dependency deprecation warning. Ruff lint and formatting passed. Both report
 modes were also parsed from the evaluator with mocked providers. Original Mac
 report files were unavailable here. No live provider calls were made.
+
+## Automatic evaluation report loading
+
+The user requested automatic loading of existing JSON reports. The dashboard
+now checks the three standard filenames beside app.py, prioritizes the full
+checkpoint and keeps manual upload available. Added refresh and an environment
+opt-out for shared instances. Synthetic Streamlit tests covered switching runs,
+refreshing checkpoints, malformed files, symlinks and disabling automatic loading.
+Local regression passed 162 tests with one dependency deprecation warning.
+Ruff lint and format passed. Original Mac reports were unavailable locally.
