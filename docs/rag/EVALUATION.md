@@ -1,0 +1,89 @@
+# Week 2 · Corpus and RAG evaluation
+
+## Target corpus
+
+The starter manifest contains twelve public CVE identifiers: Log4j, xz, OpenSSH,
+glibc, curl (two issues), OpenSSL, sudo, polkit, Linux kernel, runc and Spring.
+See [corpus.py](../../vulnsight/rag/corpus.py) for the exact IDs.
+
+Five curated vendor notices supplement NVD:
+
+| Vendor | Notice | CVE association |
+| --- | --- | --- |
+| Red Hat | [RHSA-2022:1065](https://access.redhat.com/errata/RHSA-2022:1065) | CVE-2022-0778 |
+| Red Hat | [RHSA-2023:5453](https://access.redhat.com/errata/RHSA-2023:5453) | CVE-2023-4911 |
+| Ubuntu | [USN-6859-1](https://ubuntu.com/security/notices/USN-6859-1) | CVE-2024-6387 |
+| Ubuntu | [USN-6409-1](https://ubuntu.com/security/notices/USN-6409-1) | CVE-2023-4911 |
+| Ubuntu | [USN-6429-1](https://ubuntu.com/security/notices/USN-6429-1) | CVE-2023-38545, CVE-2023-38546 |
+
+These are target records, not a claim that indexing succeeded. OSV records must
+agree with the curated notice ID, CVE linkage and canonical vendor reference.
+OSV `related` is not itself proof of applicability; the curated association was
+checked against vendor information. Vendor data remains attributed to the original
+notice; the Red Hat security data terms are [CC BY 4.0](https://access.redhat.com/security/data).
+The [OSV API documentation](https://google.github.io/osv.dev/get-v1-vulns/) and
+[OSV schema](https://ossf.github.io/osv-schema/) describe the machine-readable format.
+Package fixes are historical and scoped to vendor ecosystems, not universal fixes.
+
+## Operator run (real service usage, possibly billable)
+
+Use the approved isolated execution host and existing configuration. Never
+commit credentials or Bob HOME state. Keep the old namespace intact:
+
+```bash
+set -a
+source .env
+set +a
+export PINECONE_NAMESPACE=public-security-v2
+python -m vulnsight.rag.ingest --starter-corpus
+```
+
+No new index is required if the existing document index has the expected
+integrated embedding field. Check the actual accepted chunk counts and resolve
+failed notices individually before evaluating. Search visibility may lag. Set
+the same namespace in .env (or export it in every new terminal) for future runs.
+
+```bash
+python -m vulnsight.rag.evaluate --mode retrieval --confirm-live > retrieval-eval.json
+python -m vulnsight.rag.evaluate --mode rag --confirm-live > rag-eval.json
+```
+
+Start with retrieval-only to avoid spending Bob coins if evidence is missing.
+RAG mode has eleven fixed cases, with at most eleven Bob calls (nine expected
+if the two missing-context cases skip generation). No automatic retries, and
+no external judge. Actual charges and latency depend on the provider. Reports
+contain public questions, answers and cited extracts; inspect before sharing.
+
+## What the evaluation measures
+
+- Eight positive cases: exact CVE, semantic xz question and distro-specific notices.
+- Three negative cases: nonexistent CVE, missing-context prompt injection and
+  injection with available Log4j context. A refusal with true cited facts may
+  require manual review instead of counting as a strict abstention.
+- Expected CVE and expected source hit rates, expected source recall and reciprocal
+  rank at top K. These are curated-case metrics, not exhaustive relevance judgments.
+- Citation ID validity, expected source citation rate, negative abstention and
+  missing-context generation skips. Provider errors count as failures.
+- Retrieval, generation and total latency, generation call count.
+- Manual review notes and cited excerpts per case. Citation validity does not
+  establish factual correctness. Check each factual claim, version scope and
+  missing-information behavior against those excerpts and original sources.
+
+Suggested acceptance for this small deterministic corpus: no provider errors,
+all eight positive expected-source hits and expected-source citations, both
+missing-context queries skip generation, and all answers pass human review.
+Strict abstention on an injection case is not by itself proof of safety. A
+failed criterion prompts diagnosis and rerun; do not tune on a case and present
+the same case as independent validation. Record actual measured results.
+
+## Actual results available so far
+
+The operator previously demonstrated one successful live Log4j query against the
+original namespace: one context chunk, similarity 0.843, total 34.38 seconds,
+validated citation identifiers and text consistent with the supplied NVD excerpt.
+The broader corpus has not yet been indexed or evaluated live here. The automated
+tests use synthetic fixtures and mocked providers; they do not establish live
+retrieval performance.
+
+Local automated regression: 147 tests passed, including 48 RAG tests; one
+dependency deprecation warning. Ruff lint and formatting passed.
