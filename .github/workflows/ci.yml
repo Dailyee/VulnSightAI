@@ -36,6 +36,6 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python -m pip install -r requirements-dev.txt -r requirements-rag.txt
-      - run: python -m pytest -q tests/test_rag.py
+      - run: python -m pytest -q tests/test_rag.py tests/test_rag_corpus.py
       - run: ruff check .
       - run: ruff format --check .
