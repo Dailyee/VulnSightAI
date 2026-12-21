@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess  # nosec B404 - intentional CLI adapter, not a shell
 import tempfile
 from pathlib import Path
@@ -32,12 +33,45 @@ def parse_response(stdout: str) -> str:
     raise BobError("Bob did not return a valid result envelope.")
 
 
+def parse_classic_response(stdout: str) -> str:
+    """Parse the observed classic CLI completion markers and JSON statistics.
+
+    A plain JSON response field is also accepted when no markers are present.
+    Do not mistake telemetry, diagnostics, or partial completions for an answer.
+    """
+    parts = re.split(r"(?m)^---output---[ \t]*\r?$", stdout.strip())
+    if len(parts) not in (1, 3):
+        raise BobError("Bob returned ambiguous completion output.")
+    try:
+        envelope = json.loads(parts[-1].strip())
+    except ValueError as exc:
+        raise BobError("Bob did not return valid JSON statistics.") from exc
+    if not isinstance(envelope, dict) or not isinstance(envelope.get("response"), str):
+        raise BobError("Bob returned an unexpected classic response.")
+    stats = envelope.get("stats")
+    if not isinstance(stats, dict):
+        raise BobError("Bob returned no execution statistics.")
+    tools = stats.get("tools")
+    if not isinstance(tools, dict) or not isinstance(tools.get("byName"), dict):
+        raise BobError("Bob returned no tool statistics.")
+    if set(tools["byName"]) - {"attempt_completion"}:
+        raise BobError("Bob reported unexpected tool activity; answer discarded.")
+    if tools.get("totalFail", 0):
+        raise BobError("Bob reported failed tool activity.")
+    message = parts[1].strip() if len(parts) == 3 else envelope["response"].strip()
+    if len(parts) == 3 and envelope["response"].strip() not in ("", message):
+        raise BobError("Bob returned conflicting completion outputs.")
+    if not message or len(message) > 24000:
+        raise BobError("Bob returned an empty or oversized result.")
+    return message
+
+
 class BobProvider:
     def __init__(self, settings: Settings):
         self.settings = settings
 
     def generate(self, prompt: str) -> str:
-        """Use a fresh workspace, no shell, no inherited app secrets or MCP."""
+        """Use a fresh workspace, no shell and no inherited app secrets."""
         if not self.settings.bob_enabled or not self.settings.bob_key:
             raise BobError("Set BOB_ENABLED=true and BOB_API_KEY on an approved isolated host.")
         binary = which("bob")
@@ -46,20 +80,36 @@ class BobProvider:
         with tempfile.TemporaryDirectory(prefix="vulnsight-bob-") as workspace:
             home = Path(workspace) / "home"
             home.mkdir(mode=0o700)
-            cmd = [
-                binary,
-                "run",
-                "--format",
-                "json",
-                "--log-level",
-                "silent",
-                "--disable-mcp",
-            ]
+            if self.settings.bob_cli_mode == "classic":
+                cmd = [
+                    binary,
+                    "--chat-mode",
+                    "ask",
+                    "--sandbox",
+                    "--approval-mode",
+                    "default",
+                    "--output-format",
+                    "json",
+                ]
+            elif self.settings.bob_cli_mode == "run":
+                cmd = [
+                    binary,
+                    "run",
+                    "--format",
+                    "json",
+                    "--log-level",
+                    "silent",
+                    "--disable-mcp",
+                ]
+            else:
+                raise BobError("Unsupported Bob CLI mode.")
             if self.settings.bob_team:
                 cmd += ["--team-id", self.settings.bob_team]
             if self.settings.bob_accept_license:
                 cmd.append("--accept-license")
-            cmd += ["--workspace", workspace, prompt]
+            if self.settings.bob_cli_mode == "run":
+                cmd += ["--workspace", workspace]
+            cmd.append(prompt)
             env = {
                 "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
                 "HOME": str(home),
@@ -92,5 +142,9 @@ class BobProvider:
             except (OSError, subprocess.TimeoutExpired) as exc:
                 raise BobError("Bob could not finish the request.") from exc
             if proc.returncode:
-                raise BobError(f"Bob exited with code {proc.returncode}.")
+                if "Unknown arguments:" in proc.stderr:
+                    raise BobError("Bob rejected CLI flags. Check bob --help and BOB_CLI_MODE.")
+                raise BobError(f"Bob exited with code {proc.returncode}. Check Bob configuration.")
+            if self.settings.bob_cli_mode == "classic":
+                return parse_classic_response(proc.stdout)
             return parse_response(proc.stdout)
