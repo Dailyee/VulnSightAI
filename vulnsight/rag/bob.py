@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import stat
 import subprocess  # nosec B404 - intentional CLI adapter, not a shell
 import tempfile
 from pathlib import Path
@@ -13,6 +14,35 @@ from .config import Settings
 
 class BobError(RuntimeError):
     """Safe, user-readable generation failure."""
+
+
+def dedicated_home(configured: str) -> Path:
+    """Require an existing private dedicated directory, never the normal HOME or project."""
+    try:
+        path = Path(configured).expanduser()
+        if not path.is_absolute() or path.is_symlink():
+            raise ValueError
+        path = path.resolve(strict=True)
+        info = path.stat()
+        personal = Path.home().resolve()
+        project = Path(__file__).resolve().parents[2]
+        if (
+            not stat.S_ISDIR(info.st_mode)
+            or info.st_mode & 0o077
+            or not hasattr(os, "getuid")
+            or info.st_uid != os.getuid()
+            or path == personal
+            or path in personal.parents
+            or path == project
+            or path in project.parents
+            or project in path.parents
+        ):
+            raise ValueError
+        return path
+    except (OSError, ValueError, RuntimeError) as exc:
+        raise BobError(
+            "BOB_HOME_DIR must be an existing private, owned dedicated directory outside the project (mode 700)."
+        ) from exc
 
 
 def parse_response(stdout: str) -> str:
@@ -78,8 +108,11 @@ class BobProvider:
         if not binary:
             raise BobError("Bob CLI is not installed or not on PATH.")
         with tempfile.TemporaryDirectory(prefix="vulnsight-bob-") as workspace:
-            home = Path(workspace) / "home"
-            home.mkdir(mode=0o700)
+            if self.settings.bob_home_dir:
+                home = dedicated_home(self.settings.bob_home_dir)
+            else:
+                home = Path(workspace) / "home"
+                home.mkdir(mode=0o700)
             if self.settings.bob_cli_mode == "classic":
                 cmd = [
                     binary,
