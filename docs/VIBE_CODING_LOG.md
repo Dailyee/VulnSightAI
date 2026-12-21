@@ -121,3 +121,17 @@ macOS sandbox; real adapter isolation and generation still need validation.
 The 20 RAG unit tests passed locally, including seven new compatibility cases.
 
 Full local regression: 119 tests passed, one dependency deprecation warning; Ruff lint and formatting passed.
+
+## Persistent Bob authentication and RAG validation follow-up
+
+User confirmed live Bob adapter SUCCESS, then a live RAG query returned one
+relevant NVD source but no validated citations. The exact model output was not
+observed, so the cause of rejection is not established. User reported repeated
+browser login. Direct CLI with a dedicated HOME returned SUCCESS and no MCP
+discovery errors in the shared output. Added opt-in private BOB_HOME_DIR, kept
+per-request workspaces, improved structured-output handling for complete JSON
+fences, clarified partial-evidence prompting, and exposed safe rejection reasons.
+The directory may retain credentials/configuration; external isolation remains
+necessary. Live persisted-HOME adapter and RAG retests are pending.
+
+Local regression: 132 tests passed (33 RAG); one dependency deprecation warning. Ruff lint and format passed.
