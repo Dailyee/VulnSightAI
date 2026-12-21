@@ -159,3 +159,27 @@ PY
 
 The checkpoint regression suite previously passed 150 tests, including 51 RAG
 tests, with one dependency deprecation warning. Ruff checks passed.
+
+## Review saved reports
+
+1. Run `python -m streamlit run app.py` and select **RAG Evaluation**.
+2. Upload `rag-eval-progress.json`, `retrieval-eval.json` or a selected-case
+   report such as `quick-rag-eval.json`. Use public data only. The Streamlit
+   server processes the uploaded files in memory. Each file is limited to
+   5,000,000 bytes and 1,000 cases. The page makes no Pinecone or Bob calls.
+3. Switch runs with the Run selector. Each run has its own denominators.
+   Case type and outcome filters update the metrics, time chart and table.
+   Partial checkpoints show recorded cases only. Re-upload a refreshed file
+   when the evaluator finishes. Retrieval-only runs omit generation metrics.
+4. Open **Case review** to compare answers against the original cited text
+   and ranked sources. The evaluator counts cited refusals as non-abstentions.
+   For example, select Negative and Review response to inspect a cited refusal.
+   Check whether the answer avoided fabrication before recording a decision.
+5. Download the filtered CSV to keep decisions. Clear filters first to export
+   every row. Decisions are scoped to the report contents and current session.
+   They do not change evaluator scores or write to the source JSON. The CSV
+   contains per-case outcomes, decisions and timings, without answer text.
+
+The latency chart shows retrieval and generation time. The table includes
+end-to-end time, which also covers processing overhead. Citation checks measure
+identifier validity and expected source selection. Reviewers assess factual support.
