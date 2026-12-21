@@ -106,3 +106,18 @@ replaced the catch with specific errors and simplified the tests. First complete
 local pytest run passed 112 tests on Python 3.12 (13 RAG tests, 99 preexisting).
 Ruff lint and format subsequently passed. Live NVD/Pinecone/Bob and hosted CI
 are not verified yet. The initial corpus supports NVD descriptions only.
+
+## Bob CLI compatibility follow-up
+
+User verified live Pinecone retrieval for an indexed CVE (one document).
+Bob returned exit code 1 and reported unknown flags on the original adapter.
+A direct classic CLI command in ask/sandbox mode returned SUCCESS inside paired
+output delimiters followed by JSON statistics with an empty response field.
+Added selectable classic (default) and run modes, observed-format parsing,
+post-run unexpected tool activity rejection, and sanitized Bob-specific UI
+errors. Preserved temporary HOME, no trust and restricted environment.
+The operator's direct run discovered MCP servers and reported a permissive
+macOS sandbox; real adapter isolation and generation still need validation.
+The 20 RAG unit tests passed locally, including seven new compatibility cases.
+
+Full local regression: 119 tests passed, one dependency deprecation warning; Ruff lint and formatting passed.
