@@ -9,6 +9,12 @@ from streamlit.testing.v1 import AppTest
 from vulnsight.evaluation_report import metrics, outcome, parse_report
 
 
+@pytest.fixture(autouse=True)
+def isolate_reports(tmp_path, monkeypatch):
+    monkeypatch.setattr("vulnsight.evaluation_report.REPORT_ROOT", tmp_path)
+    monkeypatch.delenv("VULNSIGHT_AUTOLOAD_REPORTS", raising=False)
+
+
 def sample(rag=True):
     base = {
         "id": "fixture",
@@ -120,3 +126,40 @@ def test_error_denominator_and_abstention():
     assert outcome(rows[0], True) == "Provider error"
     assert metrics(rows, True)["CVE retrieved"] == "0/1 · 0.0%"
     assert metrics(rows, True)["Strict abstention"] == "1/1 · 100.0%"
+
+
+def test_local_reports_refresh_and_switch(tmp_path):
+    checkpoint = tmp_path / "rag-eval-progress.json"
+    checkpoint.write_text(json.dumps(sample() | {"complete": False, "cases_requested": 11}))
+    (tmp_path / "retrieval-eval.json").write_text(json.dumps(sample(False)))
+    (tmp_path / "quick-rag-eval.json").write_text(json.dumps(sample()))
+    page = app()
+    assert not page.exception and page.warning
+    assert page.selectbox[0].value == "Local · rag-eval-progress.json"
+    assert len(page.selectbox[0].options) == 3
+    updated = sample()
+    updated["results"][0]["total_seconds"] = 7
+    checkpoint.write_text(json.dumps(updated))
+    page.button[0].click().run()
+    assert not page.exception and not page.warning
+    assert page.metric[2].value == "5.00 s"
+    page.selectbox[0].select("Local · retrieval-eval.json").run()
+    assert len(page.metric) == 8
+
+
+def test_invalid_local_file_does_not_block_valid_report(tmp_path):
+    (tmp_path / "rag-eval-progress.json").write_bytes(b"")
+    (tmp_path / "quick-rag-eval.json").write_text(json.dumps(sample()))
+    page = app()
+    assert not page.exception and page.warning and page.metric
+    assert page.selectbox[0].value == "Local · quick-rag-eval.json"
+
+
+def test_only_named_regular_reports_and_opt_out(tmp_path, monkeypatch):
+    other = tmp_path / "unrelated.json"
+    other.write_text(json.dumps(sample()))
+    (tmp_path / "retrieval-eval.json").symlink_to(other)
+    assert not app().metric
+    (tmp_path / "rag-eval-progress.json").write_text(json.dumps(sample()))
+    monkeypatch.setenv("VULNSIGHT_AUTOLOAD_REPORTS", "false")
+    assert not app().metric
