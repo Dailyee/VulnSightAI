@@ -45,7 +45,7 @@ the same namespace in .env (or export it in every new terminal) for future runs.
 
 ```bash
 python -m vulnsight.rag.evaluate --mode retrieval --confirm-live > retrieval-eval.json
-python -m vulnsight.rag.evaluate --mode rag --confirm-live > rag-eval.json
+python -m vulnsight.rag.evaluate --mode rag --confirm-live --output rag-eval-progress.json > /dev/null
 ```
 
 Start with retrieval-only to avoid spending Bob coins if evidence is missing.
@@ -53,6 +53,24 @@ RAG mode has eleven fixed cases, with at most eleven Bob calls (nine expected
 if the two missing-context cases skip generation). No automatic retries, and
 no external judge. Actual charges and latency depend on the provider. Reports
 contain public questions, answers and cited extracts; inspect before sharing.
+Progress appears on stderr even if stdout is redirected. The optional --output
+file is a valid atomic JSON checkpoint from the start and after each completed
+case. Ctrl-C saves completed cases, exits with status 130 and marks an incomplete
+report. Resume using exactly the same case selection, namespace, index, mode and
+top K:
+
+```bash
+python -m vulnsight.rag.evaluate --mode rag --confirm-live \
+  --output rag-eval-progress.json --resume > /dev/null
+```
+
+For a small separate batch, add e.g. `--case log4j ubuntu-ssh` and a new output
+filename. A resume skips recorded cases, including recorded provider errors;
+use a separate targeted run to retry such errors. The interrupted active case
+may already have incurred provider costs and is rerun upon resume. Do not run
+concurrent writers or alter the index, provider settings or code during a
+resumable evaluation. Partial metrics use completed cases only, so check
+`complete`, `cases` and `cases_requested` before interpreting them.
 
 ## What the evaluation measures
 
@@ -81,9 +99,19 @@ the same case as independent validation. Record actual measured results.
 The operator previously demonstrated one successful live Log4j query against the
 original namespace: one context chunk, similarity 0.843, total 34.38 seconds,
 validated citation identifiers and text consistent with the supplied NVD excerpt.
-The broader corpus has not yet been indexed or evaluated live here. The automated
-tests use synthetic fixtures and mocked providers; they do not establish live
-retrieval performance.
+The operator then confirmed the expanded namespace (`public-security-v2`) accepted
+all 12 NVD CVEs and five curated notices (40 chunks). Live retrieval-only
+evaluation at top K=5 completed 11 cases with 0 errors, 8/8 expected CVE hits,
+8/8 expected source hits, mean reciprocal rank 1.0, mean expected source recall
+1.0 and mean total latency 1.5181 seconds across all cases. Generation was not
+called during retrieval-only evaluation. These are observed small-corpus results.
+The subsequent full RAG evaluation was interrupted while awaiting a Pinecone
+response and left the original final-only report empty. No broader generation
+metrics are available yet. Added incremental checkpoints, case progress and
+explicit resume. Automated tests use synthetic fixtures and mocked providers;
+they do not establish live generation performance.
 
 Local automated regression: 147 tests passed, including 48 RAG tests; one
 dependency deprecation warning. Ruff lint and formatting passed.
+
+Checkpoint/resume follow-up: local regression 150 tests passed (51 RAG), one dependency deprecation warning; Ruff checks passed.
