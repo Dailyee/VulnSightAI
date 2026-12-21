@@ -75,16 +75,29 @@ authorized acceptance. BOB_ENABLED is false by default. Enable it only on an
 approved isolated execution host (e.g. a dedicated disposable VM or non-root
 container with restricted mounts, resource limits and approved network egress).
 
-The adapter uses a fresh workspace and HOME, an explicit argv with no shell,
-MCP disabled, no inherited Pinecone/GitHub keys, no stdin, timeout, and strict
-terminal JSON parsing. It deliberately does **not** use --trust or pass the
-repository as workspace. It does not enforce an operating-system sandbox or
-prevent the CLI from using its own built-in tools. Prompt rules are not a security
-boundary. Do not run it on a host with accessible sensitive files. No live Bob
-execution has been verified; if the CLI requires interactive trust or a different
-result envelope, it fails closed. Confirm the actual CLI behavior before enabling
-this on a shared or production host. The subprocess timeout is not a substitute
-for container-level process/resource limits.
+The default BOB_CLI_MODE=classic selects the observed macOS Bob Shell syntax:
+`bob --chat-mode ask --sandbox --approval-mode default --output-format json`.
+Set BOB_CLI_MODE=run only for installations advertising the alternative
+`bob run --format json --log-level silent --disable-mcp` syntax.
+
+The classic parser recognizes the observed paired completion delimiters and
+JSON statistics even when the response field is empty. It rejects conflicting
+or malformed output and reported tool activity other than attempt_completion.
+This is an after-the-fact output check, not a prevention control.
+
+Both modes use a fresh workspace and HOME, fixed argv without a shell, no
+inherited Pinecone/GitHub keys, no stdin and bounded timeout. No --trust or
+repository workspace is passed. The classic CLI does not advertise --disable-mcp;
+a direct macOS test reported MCP discovery errors from existing configuration.
+A fresh HOME reduces inherited configuration but does not guarantee that
+server discovery or tools are disabled. The reported macOS sandbox profile was
+permissive-open. Ask mode, default approval and sandbox flag are not sufficient
+on their own: enforce filesystem/network/process isolation outside the CLI.
+Do not enable on a host with accessible sensitive files.
+
+The operator's direct CLI query returned SUCCESS and telemetry; the updated
+adapter has mocked regression coverage for that exact format but has not yet
+been executed against the live installation with its fresh HOME.
 
 ```bash
 python -m streamlit run app.py
