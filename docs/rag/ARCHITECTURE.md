@@ -5,6 +5,7 @@
 ```mermaid
 flowchart LR
     N[NVD record by CVE] --> C[LangChain character chunks]
+    A[Vendor notices via OSV] --> C
     C --> P[Pinecone document index with integrated embeddings]
     Q[Public user question] --> R[CVE extraction and vector retrieval]
     P --> R
@@ -61,8 +62,21 @@ NVD requests use the exact CVE identifier and a fixed official URL, with timeout
 The command accepts at most 20 IDs per execution. If an API is unavailable or rate
 limited, retry manually later. Search visibility may lag writes. Use a new
 namespace when refreshing a corpus; the prototype overwrites matching chunk IDs but
-does not remove stale trailing chunks if the source shrinks. No automatic sync,
-vendor advisory ingestion, or deletion is implemented.
+does not remove stale trailing chunks if the source shrinks. No automatic sync or deletion is implemented. The curated corpus includes 12 CVEs
+and five vendor notices (Red Hat RHSA and Ubuntu USN), fetched via the fixed
+OSV API after verifying the notice ID, curated CVE linkage, and canonical vendor
+reference. Existing NVD IDs are preserved; vendor chunks use source-specific IDs.
+Use a new namespace with the existing index for clean corpus evaluation:
+
+```bash
+export PINECONE_NAMESPACE=public-security-v2
+python -m vulnsight.rag.ingest --starter-corpus
+```
+
+For targeted ingestion, use `--advisory USN-6859-1 RHSA-2022:1065`.
+The ingestion command paces NVD requests, reports failures and exits nonzero if
+any record fails. The same namespace must be used by Streamlit and evaluation.
+See [evaluation guide](EVALUATION.md) for the live test procedure.
 
 ## IBM Bob
 
@@ -134,18 +148,20 @@ the answer. Try a non-indexed CVE for an evidence-insufficient result.
   identifier is supplied. Top K is bounded to 1–10; context JSON is capped at 12,000
   encoded characters. No embedding, retrieval or inference happens on startup.
 - Evidence IDs are assigned by the pipeline, not Bob. URLs must match the exact
-  canonical NVD record. JSON and inline citation IDs must agree; no valid citations
+  canonical NVD record or an explicitly cataloged vendor notice for that CVE. JSON and inline citation IDs must agree; no valid citations
   means abstention. A single complete Markdown JSON fence is accepted; arbitrary
   surrounding prose is rejected. The prompt requests supported partial answers
   with explicit limitations. Safe diagnostic reasons distinguish missing context,
   malformed output and citation mismatch without displaying raw model output.
   This validates references, not factual entailment or completeness.
 - NVD descriptions alone do not establish applicable distro fixes, EPSS, KEV or
-  local exposure. Vendor-specific remediation remains unverified.
+  local exposure. Vendor notices add historical distro-specific package data, not current patch
+  guarantees. Multi-CVE advisory text is labeled advisory-wide; actual local
+  applicability and current supported fixes remain unverified.
 - Only public inputs are permitted. User confirmation is not a data-loss prevention
   system. No internal data, real asset identifiers or company credentials in queries.
 - Basic semantic retrieval only. Hybrid search, reranking, relevance calibration,
-  PDF/vendor ingestion and measured retrieval quality are future iterations.
+  PDF ingestion, wider vendor coverage and measured retrieval quality at scale are future iterations.
 
 ## Validation
 
