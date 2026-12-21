@@ -135,3 +135,19 @@ The directory may retain credentials/configuration; external isolation remains
 necessary. Live persisted-HOME adapter and RAG retests are pending.
 
 Local regression: 132 tests passed (33 RAG); one dependency deprecation warning. Ruff lint and format passed.
+
+## Expanded corpus and evaluation
+
+The user shared a successful live Log4j response: one chunk, score 0.843,
+34.38s total, matching citation IDs and answer text consistent with the supplied
+NVD excerpt. Expanded the target manifest to twelve public CVEs and five
+vendor notices. Checked official Ubuntu/Red Hat notice associations and OSV API
+documentation; raw API payload retrieval was not available from this environment.
+Added explicit ingestion, provenance checks, separate stable vendor chunk IDs,
+source-aware prompts, and an eleven-case retrieval/RAG evaluation runner.
+Automated fixture tests exercise normalization, ID isolation, vendor provenance
+and metric calculations. The initial lint run found import ordering and broad
+exception handlers; fixed both. Final local regression: 147 passed (48 RAG),
+one dependency deprecation warning; Ruff lint and format passed.
+No live expanded indexing or paid Bob evaluation was run here, and no live
+accuracy metric is claimed. Operator instructions are in docs/rag/EVALUATION.md.
