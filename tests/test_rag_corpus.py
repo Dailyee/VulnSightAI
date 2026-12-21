@@ -130,3 +130,80 @@ def test_catalog_golden_cases_have_known_sources():
     assert len(CASES) == 11
     assert all(case.cve in STARTER_CVES for case in CASES if not case.abstain)
     assert all(source_allowed(case.cve, url) for case in CASES for url in case.expected_urls)
+
+
+def test_checkpoint_progress_interrupt_and_resume(tmp_path, capsys):
+    from vulnsight.rag.config import Settings
+    from vulnsight.rag.evaluate import main
+
+    path = tmp_path / "rag-eval-progress.json"
+    argv = [
+        "evaluate",
+        "--mode",
+        "rag",
+        "--confirm-live",
+        "--output",
+        str(path),
+        "--case",
+        "log4j",
+        "missing",
+    ]
+    settings = Settings("fake", bob_key="fake", bob_enabled=True)
+    retriever, generator = Mock(), Mock()
+    log4j = "CVE-2021-44228"
+    retriever.search.side_effect = [[evidence(nvd(log4j), log4j)], KeyboardInterrupt]
+    generator.generate.return_value = json.dumps({"answer": "Fixture [SOURCE-1]", "citations": [1]})
+    with (
+        patch("sys.argv", argv),
+        patch("vulnsight.rag.config.Settings.from_env", return_value=settings),
+        patch("vulnsight.rag.store.PineconeStore", return_value=retriever),
+        patch("vulnsight.rag.bob.BobProvider", return_value=generator),
+        pytest.raises(SystemExit) as exc,
+    ):
+        main()
+    assert exc.value.code == 130
+    partial = json.loads(path.read_text())
+    assert not partial["complete"] and partial["cases"] == 1
+    assert partial["cases_requested"] == 2
+    assert partial["generation_calls"] == 1
+    assert "[1/2] log4j" in capsys.readouterr().err
+
+    retriever.search.reset_mock(side_effect=True)
+    retriever.search.return_value = []
+    with (
+        patch("sys.argv", argv + ["--resume"]),
+        patch("vulnsight.rag.config.Settings.from_env", return_value=settings),
+        patch("vulnsight.rag.store.PineconeStore", return_value=retriever),
+        patch("vulnsight.rag.bob.BobProvider", return_value=generator),
+    ):
+        main()
+    full = json.loads(path.read_text())
+    assert full["complete"] and full["cases"] == 2
+    assert full["generation_calls"] == 1
+    retriever.search.assert_called_once()
+    assert retriever.search.call_args.args[2] == ["CVE-2099-99999"]
+    assert generator.generate.call_count == 1
+    assert full["missing_context_no_generation_rate"] == 1
+
+
+def test_checkpoint_rejects_changed_namespace(tmp_path):
+    from vulnsight.rag.config import Settings
+    from vulnsight.rag.evaluate import checkpoint_metadata, read_checkpoint, write_checkpoint
+
+    path = tmp_path / "rag-eval-progress.json"
+    metadata = checkpoint_metadata(Settings("fake", namespace="one"), "rag", 5, CASES)
+    write_checkpoint(path, metadata | {"results": []})
+    assert read_checkpoint(path, metadata) == []
+    with pytest.raises(ValueError, match="does not match"):
+        read_checkpoint(path, metadata | {"namespace": "two"})
+
+
+def test_checkpoint_rejects_unordered_rows(tmp_path):
+    from vulnsight.rag.config import Settings
+    from vulnsight.rag.evaluate import checkpoint_metadata, read_checkpoint, write_checkpoint
+
+    path = tmp_path / "rag-eval-progress.json"
+    metadata = checkpoint_metadata(Settings("fake"), "rag", 5, CASES)
+    write_checkpoint(path, metadata | {"results": [{"id": CASES[1].id}]})
+    with pytest.raises(ValueError, match="ordered prefix"):
+        read_checkpoint(path, metadata)
