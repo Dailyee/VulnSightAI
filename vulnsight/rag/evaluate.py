@@ -1,10 +1,16 @@
 """Bounded public golden-case evaluation; no LLM judge or implicit service calls."""
 
 import argparse
+import hashlib
 import json
+import os
 import statistics
+import sys
+import tempfile
 import time
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import asdict, dataclass
+from pathlib import Path
 
 from pinecone.exceptions import PineconeException
 
@@ -141,11 +147,20 @@ class MeasuredGenerator:
             self.seconds += time.monotonic() - start
 
 
-def evaluate(retriever: Retriever, generator: Generator | None, cases=CASES, top_k=5) -> dict:
+def evaluate(
+    retriever: Retriever,
+    generator: Generator | None,
+    cases=CASES,
+    top_k=5,
+    on_start: Callable[[Case], None] | None = None,
+    on_result: Callable[[dict], None] | None = None,
+) -> dict:
     if not 1 <= top_k <= 10:
         raise ValueError("top_k must be 1–10.")
     rows = []
     for case in cases:
+        if on_start is not None:
+            on_start(case)
         measured = MeasuredRetriever(retriever)
         generation = MeasuredGenerator(generator) if generator is not None else None
         start = time.monotonic()
@@ -220,7 +235,12 @@ def evaluate(retriever: Retriever, generator: Generator | None, cases=CASES, top
                 total_seconds=round(time.monotonic() - start, 3),
             )
         rows.append(row)
+        if on_result is not None:
+            on_result(row)
+    return summarize(rows, top_k, generator is not None)
 
+
+def summarize(rows: list[dict], top_k: int, rag: bool) -> dict:
     positive = [row for row in rows if not row["expected_abstain"]]
     negative = [row for row in rows if row["expected_abstain"]]
 
@@ -245,17 +265,13 @@ def evaluate(retriever: Retriever, generator: Generator | None, cases=CASES, top
         )
         if positive
         else None,
-        "citation_id_valid_rate": rate(positive, "citation_ids_valid")
-        if generator is not None
-        else None,
-        "expected_source_citation_rate": rate(positive, "expected_source_cited")
-        if generator is not None
-        else None,
-        "negative_abstention_rate": rate(negative, "abstained") if generator is not None else None,
+        "citation_id_valid_rate": rate(positive, "citation_ids_valid") if rag else None,
+        "expected_source_citation_rate": rate(positive, "expected_source_cited") if rag else None,
+        "negative_abstention_rate": rate(negative, "abstained") if rag else None,
         "missing_context_no_generation_rate": rate(
             [row for row in rows if row["expected_no_generation"]], "correctly_skipped_generation"
         )
-        if generator is not None
+        if rag
         else None,
         "mean_total_seconds": statistics.mean(row["total_seconds"] for row in rows)
         if rows
@@ -264,6 +280,66 @@ def evaluate(retriever: Retriever, generator: Generator | None, cases=CASES, top
         "human_review_required": True,
         "results": rows,
     }
+
+
+def checkpoint_metadata(settings, mode: str, top_k: int, cases: tuple[Case, ...]) -> dict:
+    # Detect case changes and avoid combining results from different namespaces or modes.
+    fingerprint = hashlib.sha256(
+        json.dumps([asdict(case) for case in cases], sort_keys=True).encode()
+    ).hexdigest()
+    return {
+        "checkpoint_version": 1,
+        "mode": mode,
+        "namespace": settings.namespace,
+        "index_name": settings.index_name,
+        "top_k": top_k,
+        "embedding_model": settings.embedding_model,
+        "case_ids": [case.id for case in cases],
+        "case_fingerprint": fingerprint,
+    }
+
+
+def write_checkpoint(path: Path, report: dict) -> None:
+    """Replace atomically; readers see a complete JSON report after every case."""
+    temp = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=path.parent, prefix=".eval-", delete=False
+        ) as handle:
+            temp = Path(handle.name)
+            json.dump(report, handle, indent=2)
+            handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temp, path)
+    finally:
+        if temp is not None:
+            temp.unlink(missing_ok=True)
+
+
+def read_checkpoint(path: Path, metadata: dict) -> list[dict]:
+    report = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(report, dict) or any(report.get(k) != v for k, v in metadata.items()):
+        raise ValueError("Checkpoint configuration or case selection does not match.")
+    rows = report.get("results")
+    if not isinstance(rows, list):
+        raise TypeError("Checkpoint results are missing.")
+    ids = [row.get("id") for row in rows if isinstance(row, dict)]
+    if len(ids) != len(rows) or ids != metadata["case_ids"][: len(ids)]:
+        raise ValueError("Checkpoint results must be an ordered prefix of selected cases.")
+    for row in rows:
+        if (
+            not {
+                "error",
+                "expected_abstain",
+                "expected_no_generation",
+                "generation_calls",
+                "total_seconds",
+            }
+            <= row.keys()
+        ):
+            raise ValueError("Checkpoint result is incomplete.")
+    return rows
 
 
 def main():
@@ -275,9 +351,25 @@ def main():
         help="Authorize real public queries and possible provider costs.",
     )
     parser.add_argument("--top-k", type=int, default=5)
+    parser.add_argument(
+        "--case",
+        nargs="+",
+        choices=[case.id for case in CASES],
+        help="Run only selected cases, in golden-case order.",
+    )
+    parser.add_argument("--output", type=Path, help="Write an atomic checkpoint after each case.")
+    parser.add_argument(
+        "--resume", action="store_true", help="Continue an existing matching checkpoint."
+    )
     args = parser.parse_args()
     if not args.confirm_live:
         parser.error("Pass --confirm-live to explicitly authorize live queries.")
+    if not 1 <= args.top_k <= 10:
+        parser.error("top-k must be 1–10.")
+    if args.resume and not args.output:
+        parser.error("--resume requires --output.")
+    if args.output and args.output.exists() and not args.resume:
+        parser.error("Output already exists; choose a new file or use --resume.")
     from .bob import BobProvider
     from .config import Settings
     from .store import PineconeStore
@@ -285,12 +377,61 @@ def main():
     settings = Settings.from_env()
     if args.mode == "rag" and (not settings.bob_enabled or not settings.bob_key):
         parser.error("Configure Bob on an approved isolated host before generation.")
-    report = evaluate(
-        PineconeStore(settings),
-        BobProvider(settings) if args.mode == "rag" else None,
-        top_k=args.top_k,
-    )
-    report.update(mode=args.mode, namespace=settings.namespace, index_name=settings.index_name)
+    cases = tuple(case for case in CASES if not args.case or case.id in args.case)
+    metadata = checkpoint_metadata(settings, args.mode, args.top_k, cases)
+    rows = []
+    if args.resume:
+        try:
+            rows = read_checkpoint(args.output, metadata)
+        except (OSError, ValueError, TypeError):
+            parser.error(
+                "Checkpoint missing, malformed or incompatible. Use the original settings or a new output file."
+            )
+
+    def report_snapshot() -> dict:
+        result = summarize(rows, args.top_k, args.mode == "rag")
+        result.update(metadata, cases_requested=len(cases), complete=len(rows) == len(cases))
+        return result
+
+    def save():
+        if args.output:
+            write_checkpoint(args.output, report_snapshot())
+
+    def starting(case: Case):
+        print(f"[{len(rows) + 1}/{len(cases)}] {case.id}: starting", file=sys.stderr, flush=True)
+
+    def finished(row: dict):
+        rows.append(row)
+        save()
+        status = f"error: {row['error']}" if row["error"] else "finished"
+        print(
+            f"[{len(rows)}/{len(cases)}] {row['id']}: {status}; retrieval {row['retrieval_seconds']:.2f}s, total {row['total_seconds']:.2f}s",
+            file=sys.stderr,
+            flush=True,
+        )
+
+    save()
+    try:
+        pending = cases[len(rows) :]
+        if pending:
+            evaluate(
+                PineconeStore(settings),
+                BobProvider(settings) if args.mode == "rag" else None,
+                cases=pending,
+                top_k=args.top_k,
+                on_start=starting,
+                on_result=finished,
+            )
+    except KeyboardInterrupt:
+        save()
+        print(
+            f"Interrupted: {len(rows)}/{len(cases)} cases saved in report; the active case may have incurred costs.",
+            file=sys.stderr,
+        )
+        print(json.dumps(report_snapshot(), indent=2))
+        raise SystemExit(130) from None
+
+    report = report_snapshot()
     print(json.dumps(report, indent=2))
     if report["errors"]:
         raise SystemExit(1)
