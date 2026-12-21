@@ -7,19 +7,23 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from vulnsight.evaluation_report import metrics, outcome, parse_report
+from vulnsight.evaluation_report import local_reports, metrics, outcome, parse_report
 from vulnsight.exports import safe_csv, spreadsheet_safe
 
 st.set_page_config(page_title="RAG Evaluation | VulnSight AI", layout="wide")
 st.title("RAG Evaluation")
 st.caption("Inspect saved runs and review citation evidence. No Pinecone or Bob calls.")
-uploads = st.file_uploader(
-    "Choose public evaluation reports",
-    type=["json"],
-    accept_multiple_files=True,
-    help="Use retrieval-eval.json, quick-rag-eval.json or rag-eval-progress.json. Files are processed by this Streamlit server.",
-)
-reports = {}
+st.button("Refresh local reports", help="Read the latest saved JSON files from the project folder.")
+reports, warnings = local_reports()
+for warning in warnings:
+    st.warning(warning)
+with st.expander("Upload other reports", expanded=not reports):
+    uploads = st.file_uploader(
+        "Choose public evaluation reports",
+        type=["json"],
+        accept_multiple_files=True,
+        help="Use retrieval-eval.json, quick-rag-eval.json or rag-eval-progress.json. Files are processed by this Streamlit server.",
+    )
 for i, upload in enumerate(uploads, 1):
     try:
         raw = upload.getvalue()
@@ -29,7 +33,7 @@ for i, upload in enumerate(uploads, 1):
 if not reports:
     if not uploads:
         st.info(
-            "Add a retrieval report or a RAG checkpoint to see results. You can switch between runs."
+            "No saved reports loaded. Upload a report or save rag-eval-progress.json in the project folder and refresh."
         )
     st.stop()
 choice = st.selectbox("Run", list(reports))
@@ -42,7 +46,7 @@ st.text(
 )
 if len(rows) < requested:
     st.warning(
-        "Partial checkpoint. Metrics cover recorded cases only. Upload the updated file after resuming."
+        "Partial checkpoint. Metrics cover recorded cases only. Refresh local reports or replace the upload after resuming."
     )
 if not rows:
     st.info("No completed cases yet.")
