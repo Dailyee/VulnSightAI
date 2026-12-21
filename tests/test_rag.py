@@ -255,3 +255,95 @@ def test_cli_error_is_sanitized():
     ):
         BobProvider(Settings("test", bob_key="test", bob_enabled=True)).generate("question")
     assert "secret" not in str(exc.value)
+
+
+def test_dedicated_home_reuses_authentication_without_reusing_workspace(tmp_path, monkeypatch):
+    home = tmp_path / "bob-home"
+    home.mkdir(mode=0o700)
+    monkeypatch.setenv("BOB_HOME_DIR", str(home))
+    monkeypatch.setenv("BOB_API_KEY", "test")
+    monkeypatch.setenv("BOB_ENABLED", "true")
+    monkeypatch.setenv("PINECONE_API_KEY", "do-not-inherit")
+    workspaces = []
+
+    def run(cmd, **kwargs):
+        assert kwargs["env"]["HOME"] == str(home)
+        assert "PINECONE_API_KEY" not in kwargs["env"]
+        workspaces.append(kwargs["cwd"])
+        assert Path(kwargs["cwd"]).is_dir()
+        marker = home / "synthetic-session"
+        if len(workspaces) == 1:
+            marker.write_text("test state")
+        else:
+            assert marker.read_text() == "test state"
+        return subprocess.CompletedProcess(cmd, 0, classic_output("SUCCESS"), "")
+
+    with (
+        patch("vulnsight.rag.bob.which", return_value="/usr/bin/bob"),
+        patch("vulnsight.rag.bob.subprocess.run", side_effect=run),
+    ):
+        provider = BobProvider(Settings.from_env())
+        assert provider.generate("public question") == "SUCCESS"
+        assert provider.generate("public question") == "SUCCESS"
+    assert len(set(workspaces)) == 2
+    assert all(not Path(p).exists() for p in workspaces)
+    assert home.is_dir()
+
+
+@pytest.mark.parametrize("kind", ["shared", "missing", "personal", "repo", "symlink"])
+def test_unsafe_dedicated_home_rejected(tmp_path, kind):
+    home = tmp_path / "home"
+    if kind == "shared":
+        home.mkdir(mode=0o755)
+    elif kind == "personal":
+        home = Path.home()
+    elif kind == "repo":
+        home = Path(__file__).resolve().parents[1]
+    elif kind == "symlink":
+        target = tmp_path / "target"
+        target.mkdir(mode=0o700)
+        home.symlink_to(target, target_is_directory=True)
+    with (
+        patch("vulnsight.rag.bob.which", return_value="/usr/bin/bob"),
+        patch("vulnsight.rag.bob.subprocess.run") as run,
+        pytest.raises(BobError, match="BOB_HOME_DIR"),
+    ):
+        BobProvider(
+            Settings("test", bob_key="test", bob_enabled=True, bob_home_dir=str(home))
+        ).generate("question")
+    run.assert_not_called()
+
+
+def test_fenced_partial_answer_and_citations():
+    retriever, generator = Mock(), Mock()
+    retriever.search.return_value = [hit()]
+    generator.generate.return_value = (
+        "```json\n"
+        + json.dumps(
+            {"answer": "Fixture claim [SOURCE-1]. Vendor fix not established.", "citations": [1]}
+        )
+        + "\n```"
+    )
+    result = answer_question(CVE, retriever, generator)
+    assert result.grounded and result.cited_ids == (1,)
+    assert "Answer the supported parts" in generator.generate.call_args.args[0]
+
+
+@pytest.mark.parametrize(
+    ("raw", "reason"),
+    [
+        ("not json", "invalid JSON"),
+        ("Prose\n```json\n{}\n```", "invalid JSON"),
+        ("[]", "invalid answer object"),
+        ('{"answer":"claim","citations":[]}', "did not identify"),
+        ('{"answer":"claim [SOURCE-2]","citations":[1]}', "did not match"),
+        ('{"answer":"claim [SOURCE-1]","citations":[2]}', "invalid answer fields"),
+    ],
+)
+def test_inconclusive_reason(raw, reason):
+    retriever, generator = Mock(), Mock()
+    retriever.search.return_value = [hit()]
+    generator.generate.return_value = raw
+    result = answer_question(CVE, retriever, generator)
+    assert not result.grounded and reason in result.failure_reason
+    assert result.evidence == (hit(),)
