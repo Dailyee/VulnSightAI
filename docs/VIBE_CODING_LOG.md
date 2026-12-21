@@ -88,3 +88,103 @@ Reproduced in Chromium with a three-row synthetic upload. Reset restored the tot
 Reset now writes explicit widget values, restores the current file's full date range and initial inspection selections, and refreshes charts and tables while preserving the upload. Added regression tests for the browser update signals and chart refresh. Chromium confirmed the controls cleared, the next filter worked independently, the full date range returned and hidden series reappeared.
 
 Ruff lint and format checks passed. Local pytest passed 99 tests on Python 3.12 (9.00 seconds) and 3.11 (9.02 seconds).
+
+## 2026-12-21 · RAG foundation
+
+> Inspect the latest Dailyee/VulnSightAI GitHub repository and implement the RAG
+> foundation on a dedicated feature/rag-security-knowledge-engine branch.
+
+Inspected the latest main after Week 1 PR #2 was merged. Preserved the dashboard,
+CSV schema and existing tests. Chose the Pinecone v10 document index API with
+integrated embeddings after checking the installed SDK and official docs. Reused
+the supplied Bob summary invocation pattern, replacing trusted repo execution
+with a fresh workspace and HOME, fixed arguments, explicit opt-in and strict
+JSON/citation validation. No LangGraph or agents.
+
+Initial linting identified a broad exception handler and nested test contexts;
+replaced the catch with specific errors and simplified the tests. First complete
+local pytest run passed 112 tests on Python 3.12 (13 RAG tests, 99 preexisting).
+Ruff lint and format subsequently passed. Live NVD/Pinecone/Bob and hosted CI
+are not verified yet. The initial corpus supports NVD descriptions only.
+
+## Bob CLI compatibility follow-up
+
+User verified live Pinecone retrieval for an indexed CVE (one document).
+Bob returned exit code 1 and reported unknown flags on the original adapter.
+A direct classic CLI command in ask/sandbox mode returned SUCCESS inside paired
+output delimiters followed by JSON statistics with an empty response field.
+Added selectable classic (default) and run modes, observed-format parsing,
+post-run unexpected tool activity rejection, and sanitized Bob-specific UI
+errors. Preserved temporary HOME, no trust and restricted environment.
+The operator's direct run discovered MCP servers and reported a permissive
+macOS sandbox; real adapter isolation and generation still need validation.
+The 20 RAG unit tests passed locally, including seven new compatibility cases.
+
+Full local regression: 119 tests passed, one dependency deprecation warning; Ruff lint and formatting passed.
+
+## Persistent Bob authentication and RAG validation follow-up
+
+User confirmed live Bob adapter SUCCESS, then a live RAG query returned one
+relevant NVD source but no validated citations. The exact model output was not
+observed, so the cause of rejection is not established. User reported repeated
+browser login. Direct CLI with a dedicated HOME returned SUCCESS and no MCP
+discovery errors in the shared output. Added opt-in private BOB_HOME_DIR, kept
+per-request workspaces, improved structured-output handling for complete JSON
+fences, clarified partial-evidence prompting, and exposed safe rejection reasons.
+The directory may retain credentials/configuration; external isolation remains
+necessary. Live persisted-HOME adapter and RAG retests are pending.
+
+Local regression: 132 tests passed (33 RAG); one dependency deprecation warning. Ruff lint and format passed.
+
+## Expanded corpus and evaluation
+
+The user shared a successful live Log4j response: one chunk, score 0.843,
+34.38s total, matching citation IDs and answer text consistent with the supplied
+NVD excerpt. Expanded the target manifest to twelve public CVEs and five
+vendor notices. Checked official Ubuntu/Red Hat notice associations and OSV API
+documentation; raw API payload retrieval was not available from this environment.
+Added explicit ingestion, provenance checks, separate stable vendor chunk IDs,
+source-aware prompts, and an eleven-case retrieval/RAG evaluation runner.
+Automated fixture tests exercise normalization, ID isolation, vendor provenance
+and metric calculations. The initial lint run found import ordering and broad
+exception handlers; fixed both. Final local regression: 147 passed (48 RAG),
+one dependency deprecation warning; Ruff lint and format passed.
+No live expanded indexing or paid Bob evaluation was run here, and no live
+accuracy metric is claimed. Operator instructions are in docs/rag/EVALUATION.md.
+
+## Live retrieval and evaluation recovery
+
+Operator confirmed 40 accepted chunks across all 17 source records. The live
+retrieval-only suite completed 11 cases without errors, with 1.0 expected CVE
+hit rate, expected source hit rate, MRR and expected source recall (eight
+positive cases), mean latency 1.5181s across all cases. The full RAG run was
+interrupted during a Pinecone read; stdout redirection yielded an empty file
+because previous code printed only at the end. Added stderr per-case progress,
+atomic output checkpoints, selected cases, and explicit resume with metadata
+validation. Completed cases are not repeated; interrupted active cases may
+incur costs again. No new live generation scores are claimed.
+
+Checkpoint regression: 150 tests passed (51 RAG), one dependency deprecation warning; Ruff lint and format passed.
+
+## Offline evaluation dashboard
+
+The user asked to build a RAG Evaluation Dashboard using existing JSON reports
+and update GitHub. Added multi-file selection, scoped metrics, latency chart,
+case review and filtered CSV export. Reviewer decisions are session-local and
+independent of automated abstention. The page uses the base dependencies.
+The initial multi-upload test incorrectly staged the uploads across separate
+test reruns. Selecting both files in the same test interaction fixed the fixture.
+Local regression passed 159 tests including nine new dashboard checks, with one
+dependency deprecation warning. Ruff lint and formatting passed. Both report
+modes were also parsed from the evaluator with mocked providers. Original Mac
+report files were unavailable here. No live provider calls were made.
+
+## Automatic evaluation report loading
+
+The user requested automatic loading of existing JSON reports. The dashboard
+now checks the three standard filenames beside app.py, prioritizes the full
+checkpoint and keeps manual upload available. Added refresh and an environment
+opt-out for shared instances. Synthetic Streamlit tests covered switching runs,
+refreshing checkpoints, malformed files, symlinks and disabling automatic loading.
+Local regression passed 162 tests with one dependency deprecation warning.
+Ruff lint and format passed. Original Mac reports were unavailable locally.
