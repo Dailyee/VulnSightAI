@@ -86,6 +86,6 @@ For the starter corpus and live golden-case evaluation, see the [evaluation guid
 ### RAG Evaluation dashboard
 
 Run `python -m streamlit run app.py` and open **RAG Evaluation** in the sidebar.
-Select one or more saved JSON reports from the evaluator. The page uses the base
+The three standard reports beside `app.py` load automatically. Use **Refresh local reports** after a checkpoint update. Set `VULNSIGHT_AUTOLOAD_REPORTS=false` to keep server reports private on shared deployments. Manual upload remains available. The page uses the base
 Streamlit dependencies and makes no model or vector database requests.
 See [Review saved reports](docs/rag/EVALUATION.md#review-saved-reports).
