@@ -85,7 +85,7 @@ JSON statistics even when the response field is empty. It rejects conflicting
 or malformed output and reported tool activity other than attempt_completion.
 This is an after-the-fact output check, not a prevention control.
 
-Both modes use a fresh workspace and HOME, fixed argv without a shell, no
+Both modes use a fresh workspace and, by default, a fresh HOME, fixed argv without a shell, no
 inherited Pinecone/GitHub keys, no stdin and bounded timeout. No --trust or
 repository workspace is passed. The classic CLI does not advertise --disable-mcp;
 a direct macOS test reported MCP discovery errors from existing configuration.
@@ -95,9 +95,29 @@ permissive-open. Ask mode, default approval and sandbox flag are not sufficient
 on their own: enforce filesystem/network/process isolation outside the CLI.
 Do not enable on a host with accessible sensitive files.
 
-The operator's direct CLI query returned SUCCESS and telemetry; the updated
-adapter has mocked regression coverage for that exact format but has not yet
-been executed against the live installation with its fresh HOME.
+The operator confirmed live adapter generation and exact CVE retrieval, but
+reported repeated browser authentication and an inconclusive RAG answer. A
+direct classic CLI run with a dedicated HOME returned SUCCESS without the
+previous MCP discovery errors. This does not establish that all tools are disabled.
+
+Optional single-user persistent authentication on an approved isolated macOS/Linux host:
+
+```bash
+mkdir -p "$HOME/.vulnsight/bob-home"
+chmod 700 "$HOME/.vulnsight/bob-home"
+export BOB_HOME_DIR="$HOME/.vulnsight/bob-home"
+```
+
+The directory must already exist, be owned by the current user, have no group
+or other permissions, and be separate from the repository and normal HOME.
+Do not copy normal HOME configuration, keys or MCP extensions into it.
+This is opt-in; leaving BOB_HOME_DIR empty retains per-request temporary HOME.
+The execution workspace remains temporary in both modes. Bob may retain
+credentials, sessions, prompts and configuration in this private directory.
+Use only public data, do not share or commit it, avoid concurrent use, and
+review state and remove it or revoke sessions when no longer needed.
+This directory is not a sandbox. The persisted-HOME adapter still needs a
+live end-to-end retest; it is not a guarantee against browser prompts.
 
 ```bash
 python -m streamlit run app.py
@@ -115,7 +135,11 @@ the answer. Try a non-indexed CVE for an evidence-insufficient result.
   encoded characters. No embedding, retrieval or inference happens on startup.
 - Evidence IDs are assigned by the pipeline, not Bob. URLs must match the exact
   canonical NVD record. JSON and inline citation IDs must agree; no valid citations
-  means abstention. This validates references, not factual entailment or completeness.
+  means abstention. A single complete Markdown JSON fence is accepted; arbitrary
+  surrounding prose is rejected. The prompt requests supported partial answers
+  with explicit limitations. Safe diagnostic reasons distinguish missing context,
+  malformed output and citation mismatch without displaying raw model output.
+  This validates references, not factual entailment or completeness.
 - NVD descriptions alone do not establish applicable distro fixes, EPSS, KEV or
   local exposure. Vendor-specific remediation remains unverified.
 - Only public inputs are permitted. User confirmation is not a data-loss prevention
