@@ -82,3 +82,10 @@ descriptions and curated Red Hat/Ubuntu advisories via OSV, LangChain chunking, 
 generation. It does not use LangGraph or perform remediation actions.
 
 For the starter corpus and live golden-case evaluation, see the [evaluation guide](docs/rag/EVALUATION.md).
+
+### RAG Evaluation dashboard
+
+Run `python -m streamlit run app.py` and open **RAG Evaluation** in the sidebar.
+Select one or more saved JSON reports from the evaluator. The page uses the base
+Streamlit dependencies and makes no model or vector database requests.
+See [Review saved reports](docs/rag/EVALUATION.md#review-saved-reports).
