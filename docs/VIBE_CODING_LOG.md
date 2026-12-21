@@ -151,3 +151,17 @@ exception handlers; fixed both. Final local regression: 147 passed (48 RAG),
 one dependency deprecation warning; Ruff lint and format passed.
 No live expanded indexing or paid Bob evaluation was run here, and no live
 accuracy metric is claimed. Operator instructions are in docs/rag/EVALUATION.md.
+
+## Live retrieval and evaluation recovery
+
+Operator confirmed 40 accepted chunks across all 17 source records. The live
+retrieval-only suite completed 11 cases without errors, with 1.0 expected CVE
+hit rate, expected source hit rate, MRR and expected source recall (eight
+positive cases), mean latency 1.5181s across all cases. The full RAG run was
+interrupted during a Pinecone read; stdout redirection yielded an empty file
+because previous code printed only at the end. Added stderr per-case progress,
+atomic output checkpoints, selected cases, and explicit resume with metadata
+validation. Completed cases are not repeated; interrupted active cases may
+incur costs again. No new live generation scores are claimed.
+
+Checkpoint regression: 150 tests passed (51 RAG), one dependency deprecation warning; Ruff lint and format passed.
