@@ -163,14 +163,15 @@ tests, with one dependency deprecation warning. Ruff checks passed.
 ## Review saved reports
 
 1. Run `python -m streamlit run app.py` and select **RAG Evaluation**.
-2. Upload `rag-eval-progress.json`, `retrieval-eval.json` or a selected-case
-   report such as `quick-rag-eval.json`. Use public data only. The Streamlit
-   server processes the uploaded files in memory. Each file is limited to
+2. The page automatically reads `rag-eval-progress.json`, `retrieval-eval.json`
+   and `quick-rag-eval.json` beside `app.py` on the Streamlit server, in that
+   order. It selects the first valid report by default. Use **Upload other reports**
+   for custom filenames or files on a separate computer. Each file is limited to
    5,000,000 bytes and 1,000 cases. The page makes no Pinecone or Bob calls.
 3. Switch runs with the Run selector. Each run has its own denominators.
    Case type and outcome filters update the metrics, time chart and table.
-   Partial checkpoints show recorded cases only. Re-upload a refreshed file
-   when the evaluator finishes. Retrieval-only runs omit generation metrics.
+   Partial checkpoints show recorded cases only. Use **Refresh local reports**
+   after the evaluator saves more cases, or replace a manual upload. Retrieval-only runs omit generation metrics.
 4. Open **Case review** to compare answers against the original cited text
    and ranked sources. The evaluator counts cited refusals as non-abstentions.
    For example, select Negative and Review response to inspect a cited refusal.
@@ -183,3 +184,11 @@ tests, with one dependency deprecation warning. Ruff checks passed.
 The latency chart shows retrieval and generation time. The table includes
 end-to-end time, which also covers processing overhead. Citation checks measure
 identifier validity and expected source selection. Reviewers assess factual support.
+
+
+Local reports are visible to everyone who can access this Streamlit app. Use
+public data only. Set `VULNSIGHT_AUTOLOAD_REPORTS=false` before starting a
+shared instance to disable automatic loading. The loader skips symlinks and
+ignores unrelated JSON files. It reads files on page load and Streamlit reruns
+without background polling. Changing a report starts a new set of reviewer
+decisions, so download any reviews you want to retain before refreshing.
