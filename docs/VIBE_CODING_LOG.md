@@ -165,3 +165,16 @@ validation. Completed cases are not repeated; interrupted active cases may
 incur costs again. No new live generation scores are claimed.
 
 Checkpoint regression: 150 tests passed (51 RAG), one dependency deprecation warning; Ruff lint and format passed.
+
+## Offline evaluation dashboard
+
+The user asked to build a RAG Evaluation Dashboard using existing JSON reports
+and update GitHub. Added multi-file selection, scoped metrics, latency chart,
+case review and filtered CSV export. Reviewer decisions are session-local and
+independent of automated abstention. The page uses the base dependencies.
+The initial multi-upload test incorrectly staged the uploads across separate
+test reruns. Selecting both files in the same test interaction fixed the fixture.
+Local regression passed 159 tests including nine new dashboard checks, with one
+dependency deprecation warning. Ruff lint and formatting passed. Both report
+modes were also parsed from the evaluator with mocked providers. Original Mac
+report files were unavailable here. No live provider calls were made.
