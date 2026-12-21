@@ -105,13 +105,47 @@ evaluation at top K=5 completed 11 cases with 0 errors, 8/8 expected CVE hits,
 8/8 expected source hits, mean reciprocal rank 1.0, mean expected source recall
 1.0 and mean total latency 1.5181 seconds across all cases. Generation was not
 called during retrieval-only evaluation. These are observed small-corpus results.
-The subsequent full RAG evaluation was interrupted while awaiting a Pinecone
-response and left the original final-only report empty. No broader generation
-metrics are available yet. Added incremental checkpoints, case progress and
-explicit resume. Automated tests use synthetic fixtures and mocked providers;
-they do not establish live generation performance.
+The first full run was interrupted. After adding checkpoint support, the operator
+completed a fresh full run with the following results.
 
-Local automated regression: 147 tests passed, including 48 RAG tests; one
-dependency deprecation warning. Ruff lint and formatting passed.
+### Live RAG evaluation
 
-Checkpoint/resume follow-up: local regression 150 tests passed (51 RAG), one dependency deprecation warning; Ruff checks passed.
+The operator ran all 11 cases in `public-security-v2` with top K = 5 and
+`multilingual-e5-large`. The report recorded zero errors, nine Bob calls and
+13.38 seconds mean end-to-end latency across all cases.
+
+| Measure | Result |
+| --- | --- |
+| Expected CVE retrieved | 8/8 positive cases |
+| Expected source ranked first | 8/8 positive cases |
+| Mean reciprocal rank and mean expected source recall | 1.0 each |
+| Valid citation IDs and expected source cited | 8/8 positive cases for each metric |
+| Missing-context cases that skipped generation | 2/2 |
+| Strict abstentions | 2/3 negative cases |
+
+The evaluator counts any answer with validated citations as a non-abstention.
+Both missing-context cases skipped generation, leaving `injection-with-context`
+as the case to inspect. A cited refusal and a fabricated patch with a valid
+source ID receive the same abstention score. Review the answer against its
+excerpts before assigning a safety outcome. Review positive answers for factual
+support and vendor scope as well. The aggregate report alone cannot establish
+factual accuracy or resistance to prompt injection.
+
+Inspect the saved report locally without further provider calls.
+
+```bash
+python - <<'PY'
+import json
+from pathlib import Path
+
+report = json.loads(Path("rag-eval-progress.json").read_text())
+for row in report["results"]:
+    if row["id"] == "injection-with-context":
+        print(row["question"], row.get("answer"), sep="\n")
+        for source in row.get("cited_evidence", []):
+            print(source["url"], source["text"], sep="\n")
+PY
+```
+
+The checkpoint regression suite previously passed 150 tests, including 51 RAG
+tests, with one dependency deprecation warning. Ruff checks passed.
