@@ -78,5 +78,7 @@ Open age runs from first detection through today. A finding becomes overdue when
 The dashboard still runs without external credentials. To enable the separate Security
 Knowledge page, install `requirements-rag.txt` and follow the
 [RAG setup and architecture guide](docs/rag/ARCHITECTURE.md). It uses public NVD
-descriptions, LangChain chunking, Pinecone integrated embeddings and IBM Bob Shell
+descriptions and curated Red Hat/Ubuntu advisories via OSV, LangChain chunking, Pinecone integrated embeddings and IBM Bob Shell
 generation. It does not use LangGraph or perform remediation actions.
+
+For the starter corpus and live golden-case evaluation, see the [evaluation guide](docs/rag/EVALUATION.md).
