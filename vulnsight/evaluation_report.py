@@ -1,9 +1,38 @@
 """Offline evaluation report validation and case-level metrics."""
 
+import hashlib
 import json
 import math
+import os
 import re
+from pathlib import Path
 from statistics import mean
+
+REPORT_ROOT = Path(__file__).resolve().parents[1]
+REPORT_NAMES = ("rag-eval-progress.json", "retrieval-eval.json", "quick-rag-eval.json")
+MAX_REPORT_BYTES = 5_000_000
+
+
+def local_reports() -> tuple[dict[str, tuple[dict, str]], list[str]]:
+    """Read only the three known report names on the Streamlit host."""
+    reports = {}
+    warnings = []
+    if os.getenv("VULNSIGHT_AUTOLOAD_REPORTS", "true").strip().lower() != "true":
+        return reports, warnings
+    for name in REPORT_NAMES:
+        path = REPORT_ROOT / name
+        try:
+            if path.is_symlink() or not path.is_file():
+                continue
+            with path.open("rb") as handle:
+                raw = handle.read(MAX_REPORT_BYTES + 1)
+            reports[f"Local · {name}"] = (parse_report(raw), hashlib.sha256(raw).hexdigest())
+        except OSError:
+            warnings.append(f"Cannot read {name}. Check file permissions.")
+        except ValueError as exc:
+            warnings.append(f"Skipped {name} — {exc}")
+    return reports, warnings
+
 
 FLAGS = (
     "expected_cve_retrieved",
@@ -20,7 +49,7 @@ def number(value: object, limit: float = 1_000_000) -> bool:
 
 
 def parse_report(raw: bytes) -> dict:
-    if len(raw) > 5_000_000:
+    if len(raw) > MAX_REPORT_BYTES:
         raise ValueError("Choose a report under 5 MB.")
     try:
         report = json.loads(raw.decode("utf-8-sig"))
