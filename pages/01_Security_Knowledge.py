@@ -42,6 +42,8 @@ if submitted:
         st.text(result.text)
         if not result.grounded:
             st.warning("No validated citations. Treat this result as inconclusive.")
+            if result.failure_reason:
+                st.caption(result.failure_reason)
         else:
             st.caption("Citation identifiers validated; factual entailment requires human review.")
         for i, source in enumerate(result.evidence, 1):
